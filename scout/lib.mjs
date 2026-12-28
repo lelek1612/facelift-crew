@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { L } from '../lib/locale.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CONTACT_EMAIL = 'contact@example.com';
@@ -19,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ───────────────────────── categories ─────────────────────────
 // Selector: 'key=value', { tag: 'key=value' | 'key', name: 'regex on the name' }.
 // Name variants catch businesses without an accurate tag, but only with tag=value (a regex on the key alone exceeds 60 s on mirrors).
-const TYRE_NAME = 'wulkaniz|opon[yaie]|ogumieni';
+const TYRE_NAME = L.tradeNames.tyre_service;
 export const CATEGORIES = {
   tyre_service: ['shop=tyres', 'craft=tyres', { tag: 'shop=car_repair', name: TYRE_NAME }],
   plumber: ['craft=plumber'],
@@ -27,8 +28,8 @@ export const CATEGORIES = {
   hairdresser: ['shop=hairdresser'],
   beautician: ['shop=beauty'],
   carpenter: ['craft=carpenter', 'craft=joiner', 'craft=cabinet_maker'],
-  panel_beater: [{ tag: 'shop=car_repair', name: 'blach' }, { tag: 'craft=metal_construction', name: 'blach' }],
-  car_painter: ['craft=car_painter', { tag: 'shop=car_repair', name: 'lakier' }],
+  panel_beater: [{ tag: 'shop=car_repair', name: L.tradeNames.panel_beater }, { tag: 'craft=metal_construction', name: L.tradeNames.panel_beater }],
+  car_painter: ['craft=car_painter', { tag: 'shop=car_repair', name: L.tradeNames.car_painter }],
   painter: ['craft=painter'],
   roofer: ['craft=roofer'],
   builder: ['craft=builder'],
@@ -67,7 +68,7 @@ export const CATEGORIES = {
   hotel: ['tourism=hotel', 'tourism=guest_house'],
 };
 // Polish category names are accepted as aliases.
-const CATEGORY_ALIASES = { 'wulkanizacja': 'tyre_service', 'hydraulik': 'plumber', 'elektryk': 'electrician', 'fryzjer': 'hairdresser', 'kosmetyczka': 'beautician', 'stolarz': 'carpenter', 'blacharz': 'panel_beater', 'lakiernik': 'car_painter', 'malarz': 'painter', 'dekarz': 'roofer', 'murarz': 'builder', 'glazurnik': 'tiler', 'tynkarz': 'plasterer', 'slusarz': 'locksmith', 'szklarz': 'glazier', 'okna': 'windows', 'klimatyzacja': 'hvac', 'kominiarz': 'chimney_sweep', 'ogrodnik': 'gardener', 'tapicer': 'upholsterer', 'krawiec': 'tailor', 'szewc': 'shoemaker', 'zegarmistrz': 'watchmaker', 'fotograf': 'photographer', 'mechanik': 'mechanic', 'myjnia': 'car_wash', 'autokomis': 'used_cars', 'czesci_samochodowe': 'car_parts', 'szkola_jazdy': 'driving_school', 'ksiegowy': 'accountant', 'adwokat': 'lawyer', 'dentysta': 'dentist', 'weterynarz': 'vet', 'optyk': 'optician', 'kwiaciarnia': 'florist', 'piekarnia': 'bakery', 'cukiernia': 'pastry_shop', 'rzeznik': 'butcher', 'pralnia': 'laundry', 'masaz': 'massage', 'silownia': 'gym', 'pogrzebowy': 'funeral_home', 'restauracja': 'restaurant', 'wulkanizator': 'tyre_service', 'wulkanizacje': 'tyre_service', 'hydraulicy': 'plumber', 'elektryka': 'electrician', 'fryzjerzy': 'hairdresser', 'stolarka': 'carpenter', 'blacharstwo': 'panel_beater', 'lakiernictwo': 'car_painter', 'ślusarz': 'locksmith', 'ksiegowa': 'accountant', 'księgowy': 'accountant', 'rzeźnik': 'butcher', 'szkoła_jazdy': 'driving_school', 'siłownia': 'gym', 'masaż': 'massage', 'części_samochodowe': 'car_parts', 'tire_service': 'tyre_service', 'beauty_salon': 'beautician', 'veterinary': 'vet' };
+const CATEGORY_ALIASES = L.categoryAliases;
 
 export function resolveCategory(name) {
   const k = String(name || '').toLowerCase().trim().replace(/\s+/g, '_');
@@ -102,7 +103,7 @@ export function httpGet(urlStr, { insecure = false, timeout = 15000, maxBytes = 
     const req = lib.request(u, {
       method,
       rejectUnauthorized: !insecure,
-      headers: { 'user-agent': BROWSER_UA, accept: 'text/html,application/xhtml+xml,*/*;q=0.8', 'accept-language': 'pl,en;q=0.5', 'accept-encoding': 'gzip, deflate, br', ...headers },
+      headers: { 'user-agent': BROWSER_UA, accept: 'text/html,application/xhtml+xml,*/*;q=0.8', 'accept-language': L.acceptLanguage, 'accept-encoding': 'gzip, deflate, br', ...headers },
     }, (res) => {
       const base = { status: res.statusCode, headers: res.headers, url: urlStr };
       if (headersOnly) { res.destroy(); clearTimeout(timer); return resolve({ ...base, body: Buffer.alloc(0), truncated: false, ms: Date.now() - t0 }); }
@@ -219,7 +220,7 @@ export function looksLikeSpa(html) {
 export function extractCopyrightYear(html, maxYear = new Date().getFullYear() + 1) {
   const text = visibleText(html);
   const years = [];
-  const reA = /(?:©|\(c\)|copyright|prawa\s+zastrzeżone|all\s+rights\s+reserved)[^0-9]{0,40}?((?:19|20)\d{2})(?:\s*[-–—,/]\s*((?:19|20)\d{2}))?/gi;
+  const reA = new RegExp(`(?:©|\\(c\\)|copyright|${L.copyrightWords})[^0-9]{0,40}?((?:19|20)\\d{2})(?:\\s*[-–—,/]\\s*((?:19|20)\\d{2}))?`, 'gi');
   for (const m of text.matchAll(reA)) years.push(+(m[2] || m[1]));
   const reB = /((?:19|20)\d{2})(?:\s*[-–—]\s*((?:19|20)\d{2}))?\s*(?:©|\(c\))/gi;
   for (const m of text.matchAll(reB)) years.push(+(m[2] || m[1]));
@@ -227,30 +228,42 @@ export function extractCopyrightYear(html, maxYear = new Date().getFullYear() + 
   return ok.length ? Math.max(...ok) : null;
 }
 
-const JUNK_MAIL = /\.(png|jpe?g|gif|svg|webp|css|js|woff2?|ico)$|^(?:u00|x)\d|example\.|sentry|wixpress|domain\.|yourdomain|twoja|email\.com$|@2x/i;
+const JUNK_MAIL = /\.(png|jpe?g|gif|svg|webp|css|js|woff2?|ico)$|^(?:u00|x)\d|example\.|sentry|wixpress|domain\.|yourdomain|email\.com$|@2x/i;
 function cfDecode(hex) { try { const k = parseInt(hex.slice(0, 2), 16); let o = ''; for (let i = 2; i < hex.length; i += 2) o += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16) ^ k); return o; } catch { return ''; } }
 export function extractEmails(html) {
   const found = new Set();
-  const push = (s) => { s = decodeEntities(s || '').trim().toLowerCase().replace(/^mailto:/, '').replace(/[?&].*$/, '').replace(/[.,;:)\]]+$/, ''); if (/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(s) && !JUNK_MAIL.test(s)) found.add(s); };
+  const push = (s) => { s = decodeEntities(s || '').trim().toLowerCase().replace(/^mailto:/, '').replace(/[?&].*$/, '').replace(/[.,;:)\]]+$/, ''); if (/^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(s) && !JUNK_MAIL.test(s) && !new RegExp(L.junkEmailWords, 'i').test(s)) found.add(s); };
   for (const m of html.matchAll(/mailto:([^"'\s>]+)/gi)) push(decodeURIComponent(m[1].replace(/%(?![0-9a-f]{2})/gi, '')));
   for (const m of html.matchAll(/data-cfemail=["']([0-9a-f]+)["']/gi)) push(cfDecode(m[1]));
-  const text = visibleText(html).replace(/\s*[\[({]\s*(?:at|małpa|malpa)\s*[\])}]\s*/gi, '@').replace(/(?<=[\p{L}\d])\s+(?:małpa|malpa)\s+(?=[\p{L}\d])/giu, '@').replace(/\s*[\[({]\s*(?:dot|kropka)\s*[\])}]\s*/gi, '.');
+  const at = L.emailAtWords, dot = L.emailDotWords;
+  const text = visibleText(html)
+    .replace(new RegExp(`\\s*[\\[({]\\s*(?:${at})\\s*[\\])}]\\s*`, 'gi'), '@')
+    .replace(new RegExp(`(?<=[\\p{L}\\d])\\s+(?:${at.split('|').filter((w) => w !== 'at').join('|') || '(?!)'})\\s+(?=[\\p{L}\\d])`, 'giu'), '@')
+    .replace(new RegExp(`\\s*[\\[({]\\s*(?:${dot})\\s*[\\])}]\\s*`, 'gi'), '.');
   for (const m of text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g)) push(m[0]);
   return [...found];
 }
 export function extractPhone(html) {
-  const norm = (d) => { d = d.replace(/\D/g, ''); if (d.startsWith('0048')) d = d.slice(2); if (d.length === 9) d = '48' + d; if (d.length === 11 && d.startsWith('48')) return `+48 ${d.slice(2, 5)} ${d.slice(5, 8)} ${d.slice(8)}`; return d.length >= 9 ? `+${d}` : null; };
+  const norm = (d) => {
+    const plus = d.trim().startsWith('+'), cc = L.dialCode, n = L.nationalDigits;
+    d = d.replace(/\D/g, '');
+    if (!cc) return d.length >= 7 ? `${plus ? '+' : ''}${d}` : null;
+    if (d.startsWith(`00${cc}`)) d = d.slice(2);
+    if (d.length === n) d = cc + d;
+    if (n === 9 && d.length === cc.length + n && d.startsWith(cc)) { const x = d.slice(cc.length); return `+${cc} ${x.slice(0, 3)} ${x.slice(3, 6)} ${x.slice(6)}`; }
+    return d.length >= n ? `+${d}` : null;
+  };
   for (const m of html.matchAll(/href=["']tel:([^"']+)["']/gi)) { const p = norm(decodeURIComponent(m[1])); if (p) return p; }
   const text = visibleText(html);
-  const re = /(?<![\d-])(?:(?:\+|00)48[\s-]?)?(?:\d{3}[\s-]\d{3}[\s-]\d{3}|\d{2}[\s-]\d{3}[\s-]\d{2}[\s-]\d{2}|\d{9})(?![\d-])/g;
+  const re = new RegExp(L.phonePattern, 'g');
   for (const m of text.matchAll(re)) { const p = norm(m[0]); if (p) return p; }
   return null;
 }
 // Same-domain links to subpages with business data: contact/kontakt first, then about/company/impressum, privacy policy last.
-const CONTACT_TEXT = /kontakt|contact|(?<![\p{L}])o nas(?![\p{L}])|o firmie|dane firmy|impressum|polityka prywatno/iu;
-const CONTACT_HREF = /kontakt|contact|impressum|(?<![a-z])o[-_]nas|(?<![a-z])o[-_]firmie|dane[-_]firmy|polityka[-_]?prywatno/i;
+const CONTACT_TEXT = new RegExp(L.contactText, 'iu');
+const CONTACT_HREF = new RegExp(L.contactHref, 'i');
 const SKIP_EXT = /\.(?:pdf|docx?|xlsx?|zip|rar|jpe?g|png|gif|webp|svg|mp4)$/i;
-const contactRank = (t) => (/kontakt|contact/i.test(t) ? 0 : /polityka/i.test(t) ? 2 : 1);
+const contactRank = (t) => (new RegExp(L.contactFirst, 'i').test(t) ? 0 : new RegExp(L.contactLast, 'i').test(t) ? 2 : 1);
 export function findContactLinks(html, base) {
   const baseHost = hostOf(base), baseHref = new URL(base).href, out = [], seen = new Set();
   for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)[^"']*["'][^>]*>([\s\S]*?)<\/a>/gi)) {
@@ -391,7 +404,7 @@ export async function checkUrl(input, { browser = null, getBrowser = null, now =
   if (![...emailSource.keys()].some(isOwn) && res.status < 400) {
     const links = findContactLinks(homeHtml, finalUrl);
     const origin = new URL(finalUrl).origin;
-    const targets = (links.length ? links : ['/kontakt', '/kontakt/', '/contact'].map((p) => ({ url: origin + p, rank: 0 }))).slice(0, MAX_PAGES - 1);
+    const targets = (links.length ? links : L.contactPaths.map((p) => ({ url: origin + p, rank: 0 }))).slice(0, MAX_PAGES - 1);
     for (const t of targets) {
       if ([...emailSource.keys()].some(isOwn)) break;
       try {
@@ -572,7 +585,7 @@ const sha = (s) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 16
 export async function geocode(place, { cache = true } = {}) {
   const key = 'geo-' + sha(place.toLowerCase());
   if (cache) { const c = cacheGet(key, 90 * 864e5); if (c) return c; }
-  const url = `${NOMINATIM}?q=${encodeURIComponent(place)}&format=jsonv2&limit=1&countrycodes=pl&accept-language=pl`;
+  const url = `${NOMINATIM}?q=${encodeURIComponent(place)}&format=jsonv2&limit=1${L.countryCodes ? `&countrycodes=${L.countryCodes}` : ''}&accept-language=${L.nominatimLanguage}`;
   let res;
   try { res = await httpGet(url, { headers: { 'user-agent': UA, accept: 'application/json' }, timeout: 20000 }); }
   catch (e) { throw new ScoutError(`Nominatim unavailable (${errCode(e)}); pass --lat and --lon`); }

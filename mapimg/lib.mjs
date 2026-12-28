@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { L } from '../lib/locale.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CONTACT_EMAIL = 'contact@example.com';
@@ -14,7 +15,7 @@ export const MAX_TILES = 24; // 1200x600 at z16 is 15-24 tiles; more = image/zoo
 export const MAX_BYTES = 150 * 1024;
 export const OSM_COPYRIGHT_URL = 'https://www.openstreetmap.org/copyright';
 // Attribution and alt text shown on the demo websites.
-export const ATTRIBUTION_TEXT = '© OpenStreetMap contributors';
+export const ATTRIBUTION_TEXT = `© ${L.mapCredit}`;
 export const DEFAULT_PIN = '#d9342b';
 export const NOMINATIM_MIN_INTERVAL_MS = 1100; // policy: max 1 request/s, with a margin
 const TILE_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -83,7 +84,7 @@ export function addressVariants(address) {
   const parts = a.split(',').map((s) => s.trim()).filter(Boolean);
   if (!parts.length) return [{ q: a, exact: true }];
   const rest = parts.slice(1);
-  const noPrefix = parts[0].replace(/^(ul\.?|ulica|al\.?|aleja|pl\.?|plac|os\.?|osiedle)\s+/i, ''); // Nominatim gets lost on “ul.” (Polish street prefix)
+  const noPrefix = L.streetPrefix ? parts[0].replace(new RegExp(L.streetPrefix, 'i'), '') : parts[0]; // some geocoders get lost on street prefixes
   const noNumber = noPrefix.replace(/\s+\d+[A-Za-z]?(\/\d+[A-Za-z]?)?$/, '');
   const noPostal = rest.map((p) => p.replace(/^\d{2}-\d{3}\s*/, '')).filter(Boolean);
   const all = [[a, true], [[noPrefix, ...rest].join(', '), true], [[noNumber, ...rest].join(', '), noNumber === noPrefix], [[noNumber, ...noPostal].join(', '), noNumber === noPrefix]];
@@ -118,7 +119,7 @@ export async function geocode(address, { fetchImpl = fetch, cacheDir = defaultCa
     let fromCache = !!entry;
     if (!entry) {
       await nominatimThrottle({ cacheDir, now, sleep });
-      const url = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, format: 'jsonv2', limit: '1', 'accept-language': 'pl' })}`;
+      const url = `https://nominatim.openstreetmap.org/search?${new URLSearchParams({ q, format: 'jsonv2', limit: '1', 'accept-language': L.nominatimLanguage })}`;
       log(`Nominatim: ${q}`);
       let res;
       try { res = await fetchImpl(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20000) }); }
@@ -279,13 +280,13 @@ export function osmLink(lat, lon, zoom) {
 }
 
 export function buildHtml({ lat, lon, zoom, label, src, width, height }) {
-  const alt = label ? `Directions map: ${label}` : 'Directions map';
+  const alt = label ? `${L.mapAlt}: ${label}` : L.mapAlt;
   return [
     '<figure class="location-map" style="margin:0">',
     `  <a href="${osmLink(lat, lon, zoom)}" target="_blank" rel="noopener">`,
     `    <img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="${width}" height="${height}" loading="lazy" decoding="async" style="display:block;max-width:100%;height:auto">`,
     '  </a>',
-    `  <figcaption style="font-size:.8em">© <a href="${OSM_COPYRIGHT_URL}" target="_blank" rel="noopener" style="display:inline-block;min-height:44px;line-height:44px">OpenStreetMap contributors</a></figcaption>`,
+    `  <figcaption style="font-size:.8em">© <a href="${OSM_COPYRIGHT_URL}" target="_blank" rel="noopener" style="display:inline-block;min-height:44px;line-height:44px">${L.mapCredit}</a></figcaption>`,
     '</figure>',
   ].join('\n');
 }

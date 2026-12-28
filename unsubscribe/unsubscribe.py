@@ -5,6 +5,9 @@ import csv, datetime, io, os, re, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+from site_locale import L
+
 HOME = os.path.expanduser("~")
 DATA = os.environ.get("UNSUBSCRIBE_DATA", f"{HOME}/.hermes/local-secrets/unsubscribe")  # outside the repo: tokens, queue, log
 TOKENS = os.environ.get("UNSUBSCRIBE_TOKENS", f"{DATA}/tokens.tsv")  # token<TAB>email<TAB>slug
@@ -16,8 +19,7 @@ DRAIN = os.environ.get("UNSUBSCRIBE_DRAIN", os.path.join(os.path.dirname(os.path
 NOTE = "unsubscribed via link"
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{22}$")
 # A whole-domain entry would block thousands of unrelated businesses, so for free mail only the address.
-FREE_MAIL = {"wp.pl", "o2.pl", "onet.pl", "onet.eu", "interia.pl", "interia.eu", "op.pl", "gmail.com", "poczta.fm",
-             "tlen.pl", "vp.pl", "gazeta.pl", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "example.net"}
+FREE_MAIL = set(L["freeMail"]) | {"example.net"}
 LOCK = threading.Lock()
 
 CSS = "body{font:1.1rem/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#222}button{font:inherit;padding:.6rem 1.2rem;cursor:pointer}small{color:#666}"

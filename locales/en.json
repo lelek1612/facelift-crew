@@ -1,0 +1,62 @@
+{
+  "htmlLang": "en",
+  "nominatimLanguage": "en",
+  "countryCodes": "",
+  "acceptLanguage": "en",
+  "dialCode": "",
+  "nationalDigits": 0,
+  "phonePattern": "(?<![\\d-])(?:\\+\\d{1,3}[\\s.-]?)?(?:\\(\\d{2,4}\\)|\\d{2,4})[\\s.-]\\d{3}[\\s.-]\\d{3,4}(?![\\d-])",
+  "footerPhrases": [
+    "Demo version.",
+    "This is a website design proposal prepared for",
+    "This is not the official website of the business.",
+    "The layout, code and graphic design are the work of the project author",
+    "Copying and publishing without an agreement is not permitted.",
+    "Want a website like this? Write to:"
+  ],
+  "footerNamePattern": "prepared for (.+?)\\. This is not",
+  "formRoute": "form",
+  "privacyController": "Data controller",
+  "demoFormNotice": "Demo form",
+  "mapCredit": "OpenStreetMap contributors",
+  "mapAlt": "Directions map",
+  "phoneLabel": "Phone",
+  "excludedPrefix": "Excluded|Do not use|Not used",
+  "materialsHeading": "Materials",
+  "websiteLabel": "Website|Site",
+  "genericAlt": "image|photo|picture|img|graphic|gallery|slide",
+  "menuHint": "menu|navigat|burger|toggle",
+  "accountWords": "bank account|account number",
+  "accountPattern": "\\b[A-Z]{2}\\d{2}(\\s?[A-Z0-9]{4}){3,7}\\b",
+  "companyIds": [
+    "VAT"
+  ],
+  "contactText": "contact|(?<![\\p{L}])about(?: us)?(?![\\p{L}])|company details|imprint|impressum|privacy policy",
+  "contactHref": "contact|impressum|imprint|(?<![a-z])about([-_]us)?|company[-_]details|privacy([-_]?policy)?",
+  "contactFirst": "contact",
+  "contactLast": "privacy",
+  "contactPaths": [
+    "/contact",
+    "/contact/",
+    "/about"
+  ],
+  "copyrightWords": "all\\s+rights\\s+reserved",
+  "emailAtWords": "at",
+  "emailDotWords": "dot",
+  "junkEmailWords": "yourname|youremail",
+  "tradeNames": {
+    "tyre_service": "tyre|tire",
+    "panel_beater": "body ?shop|panel",
+    "car_painter": "paint|spray"
+  },
+  "categoryAliases": {},
+  "streetPrefix": "",
+  "bounceSubjects": "",
+  "freeMail": [
+    "gmail.com",
+    "outlook.com",
+    "hotmail.com",
+    "yahoo.com",
+    "icloud.com"
+  ]
+}

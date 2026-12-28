@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { probe, scrollThrough } from './probe.mjs';
+import { L } from '../lib/locale.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WIDTHS = [
@@ -334,7 +335,7 @@ async function main() {
       const p = P(rel);
       if (!m.doctype) fail(c, 'P2', `${p}missing <!DOCTYPE html> (quirks mode)`);
       if (!/^utf-8$/i.test(m.charset)) fail(c, 'P2', `${p}encoding ${m.charset}, expected UTF-8`);
-      if (!m.lang || !/^pl(-|$)/i.test(m.lang)) fail(c, 'P2', `${p}lang="${m.lang ?? ''}", expected "pl"`);
+      if (!m.lang || !new RegExp(`^${L.htmlLang}(-|$)`, 'i').test(m.lang)) fail(c, 'P2', `${p}lang="${m.lang ?? ''}", expected "${L.htmlLang}"`);
       if (!m.viewport || !/width\s*=\s*device-width/.test(m.viewport)) fail(c, 'P2', `${p}missing meta viewport with width=device-width`);
       if (!m.title) fail(c, 'P2', `${p}missing <title>`);
       if (!m.description) fail(c, 'P2', `${p}missing meta description`);
@@ -362,7 +363,7 @@ async function main() {
     c.unverified = unverified;
     const noindexNote = unverified.length ? 'noindex unverified: header is set by publish-demo' : 'noindex';
     c.summary = c.status === 'PASS'
-      ? `${pages.length} pages: lang=pl, viewport, title, description, 1×h1, image alt and width/height, favicon, ${noindexNote}`
+      ? `${pages.length} pages: lang=${L.htmlLang}, viewport, title, description, 1×h1, image alt and width/height, favicon, ${noindexNote}`
       : `${c.issues.length} issues in ${pages.length} pages` + (unverified.length ? `; ${noindexNote}` : '');
   }
 
@@ -403,16 +404,8 @@ async function main() {
   // ===== 9) demo footer =====
   {
     const c = C.notice;
-    // Text that must appear in the footer of a demo (Polish websites), each with its English equivalent.
-    const need = [
-      ['Wersja pokazowa.', 'Demo version.'],
-      ['To propozycja projektu strony przygotowana dla firmy', 'This is a website design proposal prepared for'],
-      ['Nie jest to oficjalna strona firmy.', 'This is not the official website of the business.'],
-      ['Układ, kod i oprawa graficzna to praca autora projektu', 'The layout, code and graphic design are the work of the project author'],
-      ['Kopiowanie i publikowanie bez umowy nie jest dozwolone.', 'Copying and publishing without an agreement is not permitted.'],
-      ['Chcesz taką stronę? Napisz:', 'Want a website like this? Write to:'],
-      ['contact@example.com'],
-    ];
+    // Text that must appear in the footer of a demo (from the language pack).
+    const need = [...L.footerPhrases, 'contact@example.com'];
     const COPY = '© 2026';
     const minRatios = [];
     for (const rel of pages) {
@@ -421,8 +414,8 @@ async function main() {
       const p = P(rel);
       if (!n.found) { fail(c, 'P0', `${p}missing block <!-- demo-notice --> … <!-- /demo-notice -->`); continue; }
       const text = norm(n.text);
-      for (const alts of need) if (!alts.some((ph) => text.includes(ph))) fail(c, 'P0', `${p}footer is missing: "${alts[0]}"`);
-      const m = text.match(/(?:przygotowana dla firmy|prepared for) (.+?)\. (?:Nie jest to|This is not)/);
+      for (const ph of need) if (!text.includes(ph)) fail(c, 'P0', `${p}footer is missing: "${ph}"`);
+      const m = text.match(new RegExp(L.footerNamePattern));
       if (!m || !m[1].trim() || /[[\]{}<>]/.test(m[1])) fail(c, 'P0', `${p}business name in the footer is empty or an unfilled template: "${m ? m[1] : ''}"`);
       if (!n.inFooter) fail(c, 'P0', `${p}demo-notice block is not inside <footer>`);
       if (!n.copyAfter) fail(c, 'P0', `${p}missing line "${COPY}" after the demo-notice block`);
@@ -462,11 +455,11 @@ async function main() {
         const method = (attrs.match(/\bmethod\s*=\s*"([^"]*)"/i) || [])[1];
         if (action === undefined && method === undefined) continue;
         n++;
-        if (!action || !/^(\/|\/demo\/[0-9a-f]{24}\/)?formularz\/$/.test(action)) fail(c, 'P1', `${p}form action must point to the service (formularz/ or /formularz/), got: "${action || ''}"`);
+        if (!action || !new RegExp(`^(/|/demo/[0-9a-f]{24}/)?${L.formRoute}/$`).test(action)) fail(c, 'P1', `${p}form action must point to the service (${L.formRoute}/ or /${L.formRoute}/), got: "${action || ''}"`);
         if (!/^post$/i.test(method || '')) fail(c, 'P1', `${p}form without method="post"`);
         if (!/<input\b[^>]*\bname="website"/i.test(m[2])) fail(c, 'P1', `${p}missing honeypot field name="website"`);
         if (!/<input\b[^>]*\bname="t"/i.test(m[2])) fail(c, 'P1', `${p}missing time field name="t"`);
-        if (!/class="[^"]*\b(clause|form__legal)\b[^"]*"[^>]*>[^<]*Administrator/.test(html)) fail(c, 'P1', `${p}missing privacy notice (.clause or .form__legal element with “Administrator…”)`);
+        if (!new RegExp(`class="[^"]*\\b(clause|form__legal)\\b[^"]*"[^>]*>[^<]*(${L.privacyController})`).test(html)) fail(c, 'P1', `${p}missing privacy notice (.clause or .form__legal element with “${L.privacyController}…”)`);
       }
     }
     c.summary = n ? `${n} submitting form(s)` + (c.status === 'PASS' ? ', compatible with the service' : '') : 'no submitting forms (demo forms without action skipped)';

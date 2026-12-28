@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { L } from '../lib/locale.mjs';
 
 const CHECK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'check');
 export const NARROW = [320, 360, 390, 430, 768];
@@ -18,7 +19,7 @@ function measure() {
   const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
   const header = document.querySelector('header') || document.querySelector('[role=banner]');
   if (!header || !vis(header)) return { noHeader: true };
-  const hint = /menu|nawigac|navigat|burger|toggle/i;
+  const hint = new RegExp(L.menuHint, 'i');
   const btn = [...header.querySelectorAll('button,[role=button]')].find((e) => vis(e) && (e.hasAttribute('aria-controls') || hint.test(`${e.className} ${e.textContent} ${e.getAttribute('aria-label') || ''}`)));
   const ok = (e) => vis(e) && !e.contains(btn) && !e.closest('nav') && !(e.getAttribute('href') || '').startsWith('tel:');
   const logo = [...header.querySelectorAll('[class*=logo i],[class*=brand i],[class*=wordmark i]')].find(ok) || [...header.querySelectorAll('a')].find(ok);

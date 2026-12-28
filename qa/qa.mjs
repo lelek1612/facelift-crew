@@ -6,14 +6,15 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { headerCheck, NARROW } from './header.mjs';
+import { L } from '../lib/locale.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK = path.join(HERE, '..', 'check');
 const MAX_DIR = 4 * 1024 * 1024; // directory size limit (approx. 4 MB)
 const MAX_FILE = 300 * 1024; // single file size limit
 const STRETCH = 1.01; // displayed/natural width above this = stretched image
-// Generic alt texts (Polish and English).
-const GENERIC_ALT = /^(zdjęcie|zdjecie|obraz|obrazek|foto|fotografia|image|photo|picture|img|grafika|galeria|slajd|slide)(\s*\d+)?\.?$/i;
+// Generic alt texts (from the language pack).
+const GENERIC_ALT = new RegExp(`^(${L.genericAlt})(\\s*\\d+)?\\.?$`, 'i');
 
 function parseArgs(argv) {
   const a = { dir: null, facts: null, forbid: '', out: null, lighthouse: true, check: true };
@@ -62,13 +63,14 @@ const unv = (r, t) => { if (r.status === 'PASS') r.status = '??'; r.items.push(t
 // ---- 1. tel:
 function checkTel() {
   const r = check(1, 'tel:');
-  const norm = (d) => (d.length === 11 && d.startsWith('48') ? d.slice(2) : d);
+  const nat = L.nationalDigits; // 0 = no fixed national length
+  const norm = (d) => (nat && d.length === L.dialCode.length + nat && d.startsWith(L.dialCode) ? d.slice(L.dialCode.length) : d);
   const want = new Set();
-  for (const line of facts.split('\n').filter((l) => /^\s*-\s*(?:Phone|Telefon)/i.test(l))) {
+  for (const line of facts.split('\n').filter((l) => new RegExp(`^\\s*-\\s*(?:${L.phoneLabel})`, 'i').test(l))) {
     // all numbers in the line (also several in one sentence): digit groups with spaces/hyphens
     for (const g of line.replace(/^[^:]*:/, '').replace(/\([^)]*\)/g, '').matchAll(/\+?\d[\d\s-]{6,}\d/g)) {
       const d = norm(g[0].replace(/\D/g, ''));
-      if (d.length === 9) want.add(d);
+      if (nat ? d.length === nat : d.length >= 7) want.add(d);
     }
   }
   if (!want.size) unv(r, 'the facts file has no “Phone” line with a number to compare');
@@ -79,7 +81,8 @@ function checkTel() {
     const href = m[1], ln = lineOf(html, m.index), num = href.slice(4);
     if (!/^\+?\d+$/.test(num)) { fail(r, `l.${ln} href has characters other than digits and + (length ${num.length})`); continue; }
     const d = norm(num.replace(/\D/g, ''));
-    if (!/^(\+48)?\d{9}$/.test(num)) fail(r, `l.${ln} href has ${num.length} characters, expected 9 digits or +48 and 9 digits`);
+    const okNum = nat ? new RegExp(`^(\\+${L.dialCode})?\\d{${nat}}$`) : /^\+?\d{7,15}$/;
+    if (!okNum.test(num)) fail(r, `l.${ln} href has ${num.length} characters, expected ${nat ? `${nat} digits or +${L.dialCode} and ${nat} digits` : '7-15 digits, optionally with +'}`);
     else if (want.size && !want.has(d)) fail(r, `l.${ln} number in href (ends with …${num.slice(-3)}) is not in the facts file`);
     seen.add(d);
   }
@@ -92,7 +95,7 @@ function checkTel() {
 function forbiddenPatterns() {
   const pats = [];
   for (const s of args.forbid.split('|').map((x) => x.trim()).filter(Boolean)) pats.push({ re: new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), src: `--forbid “${s}”` });
-  const lines = facts.split('\n').filter((l) => /^\s*-?\s*(Excluded|Do not use|Not used|Wyłączon|Nie używamy)/i.test(l));
+  const lines = facts.split('\n').filter((l) => new RegExp(`^\\s*-?\\s*(${L.excludedPrefix})`, 'i').test(l));
   for (const l of lines) {
     for (const m of l.matchAll(/`([^`]+)`|\(([^)]*\/[^)]*)\)/g)) { // paths/files
       const p = (m[1] || m[2] || '').split(/\s+/)[0].replace(/[.,;]+$/, '');
@@ -100,9 +103,8 @@ function forbiddenPatterns() {
     }
     for (const m of l.matchAll(/[„“"]([^„“”"]+)[”"]/g)) pats.push({ re: new RegExp(m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), src: `facts: “${m[1]}”` });
     if (/Fotolia/i.test(l)) pats.push({ re: /Fotolia/i, src: 'Excluded: Fotolia' });
-    if (/\bNIP\b/.test(l)) pats.push({ re: /\bNIP\b/, src: 'Excluded: NIP' });
-    if (/\bREGON\b/.test(l)) pats.push({ re: /\bREGON\b/, src: 'Excluded: REGON' });
-    if (/konta|konto|bank account|account number/i.test(l)) pats.push({ re: /\bPL\s?\d{2}(\s?\d{4}){3}|\b\d{2}(\s?\d{4}){6}\b/, src: 'Excluded: account number' });
+    for (const id of L.companyIds) if (new RegExp(`\\b${id}\\b`).test(l)) pats.push({ re: new RegExp(`\\b${id}\\b`), src: `Excluded: ${id}` });
+    if (new RegExp(L.accountWords, 'i').test(l)) pats.push({ re: new RegExp(L.accountPattern), src: 'Excluded: account number' });
   }
   return pats;
 }
@@ -135,7 +137,7 @@ function checkFormStatic() {
   if (!f) { fail(r, 'no <form>'); return r; }
   const fl = lineOf(html, f.index), tag = f[0].match(/<form\b[^>]*>/i)[0];
   for (const a of ['action', 'method', 'enctype']) if (new RegExp(`\\s${a}\\s*=`, 'i').test(tag)) fail(r, `l.${fl} <form> has the ${a} attribute`);
-  if (!/Formularz pokazowy|Demo form/i.test(f[0])) fail(r, `l.${fl} the form lacks the permanent “Formularz pokazowy…” / “Demo form…” notice`);
+  if (!new RegExp(L.demoFormNotice, 'i').test(f[0])) fail(r, `l.${fl} the form lacks the permanent “${L.demoFormNotice}…” notice`);
   if (!/\[hidden\]\s*\{[^}]*display\s*:\s*none/i.test(cssText)) fail(r, 'CSS: missing [hidden]{display:none}');
   if (!/role\s*=\s*"status"/i.test(bare)) fail(r, 'no element with role=status');
   if (!/role\s*=\s*"alert"|aria-live/i.test(f[0])) fail(r, `l.${fl} errors without role=alert/aria-live`);
@@ -152,7 +154,7 @@ function checkMap() {
     const start = Math.max(bare.lastIndexOf('<figure', m.index), m.index - 800);
     const end = (bare.indexOf('</figure>', m.index) + 1 || m.index + 1200) + 9;
     const seg = bare.slice(start, end).replace(/&nbsp;/g, ' ');
-    if (!/©\s*(<[^>]*>\s*)*(autorzy\s+OpenStreetMap|OpenStreetMap\s+contributors)/i.test(seg)) fail(r, `l.${ln} no “© autorzy OpenStreetMap” / “© OpenStreetMap contributors” caption next to the map`);
+    if (!new RegExp(`©\\s*(<[^>]*>\\s*)*${L.mapCredit.replace(/ /g, '\\s+')}`, 'i').test(seg)) fail(r, `l.${ln} no “© ${L.mapCredit}” caption next to the map`);
     if (!/href\s*=\s*"https:\/\/(www\.)?openstreetmap\.org/i.test(seg)) fail(r, `l.${ln} no link to openstreetmap.org next to the map`);
   }
   for (const [re, nm] of [[/<iframe/i, 'iframe'], [/leaflet/i, 'Leaflet'], [/google\.[a-z.]+\/maps|maps\.googleapis|maps\.google/i, 'Google Maps']]) {
@@ -165,7 +167,7 @@ const isMapImg = (tag) => /\balt\s*=\s*"\s*(?:mapa|map\b)/i.test(tag) || /\bsrc\
 function factsUrls() {
   // URL list in a separate file next to the facts: <slug>-photos.txt (when there are too many photos for the Materials section)
   const sib = args.facts.replace(/\.md$/, '') + '-photos.txt';
-  const mat = sectionOf(facts, '(?:Materials|Materiały)') + (fs.existsSync(sib) ? '\n' + read(sib) : '');
+  const mat = sectionOf(facts, `(?:${L.materialsHeading})`) + (fs.existsSync(sib) ? '\n' + read(sib) : '');
   const set = new Set();
   for (const m of mat.matchAll(/(https?:\/\/[^\s)]*?\/)([\p{L}\d_-]*?)-(\d+)\.(\w+)\s*(?:…|\.\.\.)\s*\2-(\d+)\.\4/gu)) {
     for (let i = +m[3]; i <= +m[5]; i++) set.add(`${m[1]}${m[2]}-${i}.${m[4]}`);

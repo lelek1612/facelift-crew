@@ -3,6 +3,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { L } from '../lib/locale.mjs';
 
 const UA = 'Mozilla/5.0 (compatible; local-web-photos/1.0)';
 const MAX_BYTES = 40 * 1024 * 1024;
@@ -14,10 +15,10 @@ export const slugify = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
 // "Materials" section: list items starting with a URL; "Excluded:" items do not start with a URL, so they drop out.
 export function parseFacts(md) {
-  const sec = md.split(/^## /m).find((s) => /^(Materials|Materiały)/.test(s)) ?? '';
+  const sec = md.split(/^## /m).find((s) => new RegExp(`^(${L.materialsHeading})`).test(s)) ?? '';
   const urls = sec.split('\n').map((l) => l.match(/^-\s+(https?:\/\/\S+)/)?.[1]).filter(Boolean)
     .filter((u) => !/fotolia|logo/i.test(u));
-  const hosts = new Set([...md.matchAll(/^- (?:Website|Site|Strona):\s*(https?:\/\/[^\s/]+)/gm)].map((m) => new URL(m[1]).hostname));
+  const hosts = new Set([...md.matchAll(new RegExp(`^- (?:${L.websiteLabel}):\\s*(https?://[^\\s/]+)`, 'gm'))].map((m) => new URL(m[1]).hostname));
   for (const u of urls) hosts.add(new URL(u).hostname);
   return { urls, hosts };
 }

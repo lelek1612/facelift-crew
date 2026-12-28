@@ -30,6 +30,10 @@ Scout (search) → **owner picks a business** → Copywriter (facts, copy) → D
 
 Details: [`orchestration/`](orchestration/).
 
+## Languages
+
+Content detection (contact pages, demo footer, facts-file sections, phone numbers and so on) is English by default. Set `SITE_LANG=pl` for Polish websites. To add a language, copy `locales/en.json`, translate the values and set `SITE_LANG` to its name or path.
+
 ## Tools
 
 | Folder | What it does |
@@ -48,7 +52,8 @@ Details: [`orchestration/`](orchestration/).
 | `delivery/` | Reads the mail server log for delivery status |
 | `feedback/` | Sent, bounced, replies, demo visits |
 | `followup/` | Drafts one follow-up |
-| `lib/` | Demo base URL |
+| `lib/` | Demo base URL, language pack loaders |
+| `locales/` | Language packs: `en` (default), `pl` |
 
 ## What is not included
 

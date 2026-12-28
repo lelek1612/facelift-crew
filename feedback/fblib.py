@@ -1,5 +1,8 @@
 """Shared data for feedback and followup (no model, read-only). Paths come from env so the test can substitute its own."""
-import csv, datetime, glob, ipaddress, json, os, re, subprocess
+import csv, datetime, glob, ipaddress, json, os, re, subprocess, sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+from site_locale import L
 
 E = os.environ.get
 HOME = os.path.expanduser("~")
@@ -15,7 +18,7 @@ VISITS = E("FB_VISITS", os.path.expanduser("~/local-web-deploy/logs/demo-visits.
 VPS_IP = E("FB_VPS_IP", "192.0.2.0")  # our server: curl after publishing, agent tests
 TELEGRAM_NET = ipaddress.ip_network("149.154.160.0/20")  # link preview bots; the log has IPs truncated to /24, so we check that the whole /24 is within the range
 OWNER_IP = E("FB_OWNER_IP", "198.18.0.0")  # the owner's address; traffic from this /24 may also come from a business
-FREEMAIL = {"gmail.com", "wp.pl", "o2.pl", "vp.pl", "op.pl", "interia.pl", "onet.pl", "onet.eu", "poczta.fm", "outlook.com"}
+FREEMAIL = set(L["freeMail"])
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
 
@@ -106,8 +109,7 @@ def dnc(to):
 
 
 NOISE = re.compile(r"mailer-daemon|postmaster|no-?reply|dmarc|abuse|spam")  # DSN, reports, spam
-# "nie dostarczono" and "raport" are Polish bounce/report subjects sent by external mail servers: data, keep.
-NOISE_SUBJ = re.compile(r"undeliver|delivery status|delivery failure|returned mail|nie dostarczono|raport|report domain|\[spam\]|^\W*test\b", re.I)
+NOISE_SUBJ = re.compile(r"undeliver|delivery status|delivery failure|returned mail|report domain|\[spam\]|^\W*test\b" + (f"|{L['bounceSubjects']}" if L["bounceSubjects"] else ""), re.I)
 
 
 def inbox_senders():

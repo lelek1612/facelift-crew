@@ -6,6 +6,9 @@ import json, os, re, struct, subprocess, sys
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, unquote
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+from site_locale import L
+
 APEX = "https://example.com/"
 HOST = "example.com"
 CURL = os.environ.get("SEO_CHECK_CURL", "curl")  # replaceable in tests
@@ -153,11 +156,11 @@ def check_head(pages, root):
     add("9", "canonical = apex", per_page(pages, canon))
 
     def tech(p):
-        e = [] if p.lang == "pl" else [(0, f"lang={p.lang!r} (should be pl)")]
+        e = [] if p.lang == L["htmlLang"] else [(0, f"lang={p.lang!r} (should be {L['htmlLang']})")]
         if p.meta("viewport")[0] is None: e.append((0, "missing meta viewport"))
         if not any("charset" in a for a, _ in p.metas): e.append((0, "missing meta charset"))
         return e
-    add("10", "lang=pl, viewport, charset", per_page(pages, tech))
+    add("10", f"lang={L['htmlLang']}, viewport, charset", per_page(pages, tech))
     miss = [p.name for p in pages if p.meta("theme-color")[0] is None]
     if miss: info("10b", "theme-color", [f"{n} without theme-color" for n in miss])
 
