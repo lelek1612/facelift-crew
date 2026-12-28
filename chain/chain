@@ -157,7 +157,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     cards = render(a)
-    existing = open_cards(a.db, a.slug)
+    existing = [] if a.dry_run and not os.path.exists(a.db) else open_cards(a.db, a.slug)
     if existing and not a.dry_run:
         print("Karty firmy już istnieją (nie archiwalne), przerywam:", *[f"{i} {t}" for i, t in existing], sep="\n  ")
         return 2
