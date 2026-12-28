@@ -1,0 +1,9 @@
+{
+  "name": "local-web-scout",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wyszukiwanie firm (OSM/Overpass) i tania ocena stron, bez modelu",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/scout.test.mjs" }
+}

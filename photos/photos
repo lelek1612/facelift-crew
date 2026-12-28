@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Wrapper: instaluje sharp lokalnie (npm ci) przy pierwszym uruchomieniu.
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+[ -d "$DIR/node_modules/sharp" ] || (cd "$DIR" && npm ci --silent >&2)
+exec node "$DIR/photos.mjs" "$@"

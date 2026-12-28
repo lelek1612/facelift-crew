@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""mailcheck <adres|plik> ... : sprawdza, czy adres przyjmie pocztę, BEZ wysyłania wiadomości.
+1) rekordy MX domeny (brak MX i A = nie istnieje), 2) rozmowa SMTP do pierwszego MX: HELO, MAIL FROM, RCPT TO, QUIT (bez DATA).
+Wynik JSON na adres: ok (RCPT 250), odbity (5xx user unknown), niepewny (greylist 4xx, blokada, timeout, catch-all), brak_domeny.
+Uwaga: serwer, który przyjmuje wszystko (catch-all) lub blokuje sondy, da 'niepewny'/'ok' bez gwarancji. Max ok. 20 adresów na raz."""
+import sys, json, re, smtplib, socket, subprocess, time
+FROM = "contact@example.com"
+HELO = "mail.example.org"
+
+def mx_hosts(domain):
+    out = subprocess.run(["dig", "+short", "MX", domain], capture_output=True, text=True, timeout=15).stdout
+    recs = sorted((int(p[0]), p[1].rstrip(".")) for p in (l.split() for l in out.splitlines()) if len(p) == 2 and p[0].isdigit())
+    if recs:
+        return [h for _, h in recs]
+    a = subprocess.run(["dig", "+short", "A", domain], capture_output=True, text=True, timeout=15).stdout.split()
+    return [domain] if a else []
+
+def probe(addr):
+    r = {"adres": addr}
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", addr, re.I):
+        r.update(wynik="odbity", powod="zły format"); return r
+    domain = addr.split("@")[1].lower()
+    hosts = mx_hosts(domain)
+    if not hosts:
+        r.update(wynik="brak_domeny", powod="brak MX i A"); return r
+    r["mx"] = hosts[0]
+    try:
+        s = smtplib.SMTP(timeout=20, local_hostname=HELO)
+        s.connect(hosts[0], 25)
+        s.ehlo_or_helo_if_needed()
+        s.mail(FROM)
+        code, msg = s.rcpt(addr)
+        # sonda na pewno-nieistniejący adres: wykrycie catch-all
+        code2, _ = s.rcpt("zz-nieistnieje-" + str(int(time.time())) + "@" + domain)
+        try: s.quit()
+        except Exception: pass
+        txt = msg.decode(errors="ignore")[:120]
+        if 200 <= code < 300:
+            if 200 <= code2 < 300:
+                r.update(wynik="niepewny", powod="serwer przyjmuje każdy adres (catch-all)", kod=code)
+            else:
+                r.update(wynik="ok", kod=code)
+        elif 500 <= code < 600:
+            r.update(wynik="odbity", kod=code, powod=txt)
+        else:
+            r.update(wynik="niepewny", kod=code, powod=txt)
+    except (smtplib.SMTPException, OSError, socket.timeout) as e:
+        r.update(wynik="niepewny", powod="błąd połączenia SMTP: " + str(e)[:100])
+    return r
+
+args = []
+for a in sys.argv[1:]:
+    try:
+        args += [l.strip() for l in open(a) if "@" in l]
+    except OSError:
+        args.append(a)
+for a in args:
+    print(json.dumps(probe(a), ensure_ascii=False), flush=True)

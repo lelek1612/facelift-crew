@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""followup <slug> [--podglad]: jeden draft follow-upu (bez modelu, nic nie wysyła, nie tworzy zadań).
+Pisze firmy/<slug>-followup.txt i firmy/<slug>-followup.env, potem send-mail.sh --dry-run.
+--podglad: tylko wypisuje treść i sprawdza warunki, nic nie zapisuje (działa przed akceptacją wzorca przez właściciela).
+Warunki (kod 1 przy każdym niespełnionym): wzorzec zatwierdzony w mail.md, firma wysłana, brak wcześniejszego follow-upu,
+brak odpowiedzi/odbicia/wpisu w do-not-contact.csv, minimum 7 dni od wysyłki, demo opublikowane i niewygasłe."""
+import os, re, subprocess, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "feedback"))
+import fblib as F
+DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # jedno miejsce: lib/demo_base
+
+SEND = os.environ.get("FB_SEND", os.path.expanduser("~/.hermes/profiles/ember/mail/send-mail.sh"))
+def die(msg): print("FOLLOWUP FAIL:", msg); sys.exit(1)
+
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+if len(args) != 1: die("użycie: followup <slug> [--podglad]")
+slug, preview = args[0], "--podglad" in sys.argv
+
+mailmd = open(f"{F.WIKI}/mail.md", encoding="utf-8").read()
+sec = re.search(r"^## Follow-up\n(.*?)(?=^## |\Z)", mailmd, re.S | re.M)
+if not preview and not (sec and re.search(r"^Status: zatwierdzony", sec.group(1), re.M)):
+    die("wzorzec w mail.md (sekcja Follow-up) nie ma linii 'Status: zatwierdzony' (akceptacja właściciela); --podglad działa bez niej")
+base = f"{F.WIKI}/firmy/{slug}"
+if os.path.exists(f"{base}-followup.txt"): die("follow-up dla tej firmy już istnieje (maks. 1)")
+
+firms, _ = F.load_firms()
+if slug not in firms: die("brak wysyłki do tej firmy w sent-log")
+ms = firms[slug]["mails"]
+try: senders = F.inbox_senders()
+except Exception as e: die(f"skrzynka nieczytelna, nie wiem czy jest odpowiedź: {e}")
+if F.replied(ms, senders): die("firma odpowiedziała")
+ok = [m for m in ms if m["deliv"] != "odbity"]
+if not ok: die("wszystkie maile do firmy odbite")
+m = max(ok, key=lambda m: m["ts"])
+if F.dnc(m["to"]): die(f"{m['to']} na liście do-not-contact")
+sent = F.datetime.date.fromisoformat(m["ts"][:10])
+if (F.today() - sent).days < 7: die(f"minęło {(F.today() - sent).days} dni od wysyłki {sent}, trzeba 7")
+mf = F.manifest(slug)
+if not mf: die("brak opublikowanego dema w manifest.tsv")
+token, exp = mf
+if F.today() > exp: die(f"demo wygasło {exp}")
+
+orig = open(f"{base}-mail.txt", encoding="utf-8").read() if os.path.exists(f"{base}-mail.txt") else ""
+nm = re.search(r"Nowa strona dla (.+?) – gotowy", orig) or re.search(r"Adres znalazłem na publicznej stronie firmy (.+?) \(", orig)
+if not nm: die("nie ustalę nazwy firmy z firmy/<slug>-mail.txt")
+name, url = nm.group(1), f"{DEMO_BASE}/demo/{token}/"
+subject = f"Nowa strona dla {name} – podgląd nadal dostępny"
+body = f"""Dzień dobry,
+
+Piszę w nawiązaniu do mojej wiadomości z {F.pl_date(sent)}. Przygotowany dla {name} podgląd nowej strony jest nadal dostępny:
+
+{url}
+
+Zniknie sam {F.pl_date(exp)}. Jeśli chcą Państwo go obejrzeć, nic więcej nie trzeba robić, a w razie pytań wystarczy odpisać na tego maila.
+
+Jeśli temat jest niepotrzebny, proszę o krótkie „nie, dziękuję”, a nie będę się już odzywać.
+
+Pozdrawiam,
+Imię Nazwisko
+"""
+if preview: print(f"Do: {m['to']}\nTemat: {subject}\n\n{body}PODGLĄD: nic nie zapisano"); sys.exit(0)
+open(f"{base}-followup.txt", "w", encoding="utf-8").write(body)
+open(f"{base}-followup.env", "w", encoding="utf-8").write(f'TO="{m["to"]}"\nSUBJECT="{subject}"\nDEMO="{url}"\nEXPIRES="{exp}"\n')
+r = subprocess.run([SEND, "--dry-run", "outreach", m["to"], subject, f"{base}-followup.txt"], capture_output=True, text=True)
+if r.returncode: die("dry-run: " + (r.stdout + r.stderr)[-300:])
+print(f"FOLLOWUP OK\nDo: {m['to']}\nTemat: {subject}\nDemo: {url} (wygasa {exp})\nDry-run: OK\nPlik: {base}-followup.txt")

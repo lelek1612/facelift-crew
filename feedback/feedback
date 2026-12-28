@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""feedback [--update-status]: raport po wysyłce (bez modelu, nic nie wysyła). Źródła: sent-log Embera, firmy/dostarczenie.tsv,
+skrzynka legacy (himalaya, odczyt), manifest.tsv. --update-status przepisuje wiersz firmy w wiki status.md i commituje w wiki.
+Kod 0 = raport wypisany (także gdy skrzynka nieczytelna: wtedy to widać w raporcie)."""
+import os, re, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import fblib as F
+
+firms, test = F.load_firms()
+try:
+    senders, inbox_err = F.inbox_senders(), None
+except Exception as e:
+    senders, inbox_err = [], str(e)
+now = F.today()
+vis = F.visits()
+data = {}
+for slug, f in sorted(firms.items()):
+    ms = sorted(f["mails"], key=lambda m: m["ts"])
+    deliv = {m["deliv"] for m in ms}
+    state = "dostarczony" if "dostarczony" in deliv else "odbity" if deliv == {"odbity"} else "nieznane"
+    mf = F.manifest(slug)
+    v = vis[0].get(mf[0], []) if vis and mf else []
+    data[slug] = dict(ms=ms, state=state, replies=F.replied(ms, senders), last=ms[-1], exp=mf[1] if mf else None, visits=v)
+
+n = lambda st: sum(d["state"] == st for d in data.values())
+print(f"Wysłane: firm {len(data)}, maili {sum(len(d['ms']) for d in data.values())}, testowe {len(test)}")
+print(f"Dostarczone: {n('dostarczony')}  Odbite: {n('odbity')}  Nieznane (starsze niż okno logu Postfixa): {n('nieznane')}  (firmy)")
+print("Odpowiedzi: " + (f"BRAK DANYCH, skrzynka nieczytelna: {inbox_err}" if inbox_err else f"{sum(bool(d['replies']) for d in data.values())} firm"))
+print("Odwiedziny dema: " + (f"{sum(len(d['visits']) for d in data.values())}" if vis else "BRAK DANYCH, log odwiedzin nie istnieje albo jest pusty"))
+if vis:
+    print(f"wykluczono: VPS {vis[1]['vps']}, Telegram {vis[1]['telegram']}, właściciel {vis[1]['owner']}")
+    src = sorted(vis[2].items(), key=lambda kv: (-kv[1], kv[0]))
+    print("Źródła: " + (", ".join(f"{'bez src' if k == '-' else k} {n}" for k, n in src) or "brak odwiedzin"))
+print("\nWarianty A/B (miara: odsetek firm z >= 1 wejściem z src własnego wariantu, po wykluczeniach):")
+ab = {"a": [0, 0], "b": [0, 0]}  # [firm wysłanych, firm z wejściem]
+for slug, d in data.items():
+    w, mf = F.variant(slug), F.manifest(slug)
+    if w:
+        ab[w][0] += 1
+        ab[w][1] += bool(vis and mf and w in vis[3].get(mf[0], ()))
+for w, (sent, hit) in ab.items():
+    print(f"  {w.upper()}: wysłanych firm {sent}, z wejściem {'BRAK DANYCH' if not vis else hit}, odsetek {f'{100 * hit / sent:.0f}%' if vis and sent else '-'}")
+print(f"  Info: firm z akapitem o naprawie https w mailu (w obu wariantach, nie rozróżnia wariantów): {sum(F.cert_oferta(s) for s in data)}")
+if min(v[0] for v in ab.values()) < 100: print("  Uwaga: próba za mała na wniosek (poniżej 100 firm w którymś wariancie).")
+print()
+for slug, d in data.items():
+    exp = f"wygasa {d['exp']} ({(d['exp'] - now).days} dni)" if d["exp"] else "brak dema w manifest.tsv"
+    rep = "ODPOWIEDŹ" if d["replies"] else ("odp: ?" if inbox_err else "odp: brak")
+    v = d["visits"]
+    vtxt = "odwiedzin: BRAK DANYCH" if not vis else f"odwiedzin: {len(v)}" + (f" ({v[0][:10]} .. {v[-1][:10]})" if v else "")
+    print(f"{slug:26} {d['last']['ts'][:10]}  {d['state']:12} {rep:10} {exp}  {vtxt}")
+
+if "--update-status" in sys.argv:
+    path = f"{F.WIKI}/status.md"
+    lines = open(path, encoding="utf-8").read().split("\n")
+    closed = ("zamknięta", "odrzucona", "nie_kontaktować", "klient_zgoda", "produkcja", "wdrożone")
+    changed = []
+    for slug, d in data.items():
+        if d["state"] == "nieznane" and not d["replies"]: continue  # nie nadpisujemy ręcznej wiedzy z wiki czymś słabszym
+        for i, l in enumerate(lines):
+            c = [x.strip() for x in l.strip().strip("|").split("|")]
+            if not l.startswith("|") or len(c) != 5 or not c[0].endswith(f"({slug})") or c[1].startswith(closed):
+                continue
+            date, to = d["last"]["ts"][:10], d["last"]["to"]
+            if d["replies"]: st = f"odpowiedź (mail {date} na {to}); do decyzji właściciela"
+            else:
+                how = {"dostarczony": "dostarczony", "odbity": "ODBITY (550), potrzebny inny adres", "nieznane": "dostarczenie nieznane"}[d["state"]]
+                st = f"wysłany ({date}, {to}), {how}" + (f"; demo wygasa {d['exp']}" if d["exp"] else "") + ("" if d["state"] == "odbity" else "; czeka na odpowiedź")
+            c[1], c[4] = st, date
+            new = "| " + " | ".join(c) + " |"
+            if new != l: lines[i] = new; changed.append((slug, i + 1))
+    if changed:
+        open(path, "w", encoding="utf-8").write("\n".join(lines))
+        r = subprocess.run(["git", "-C", F.WIKI, "commit", "-m", f"status: feedback {now} ({len(changed)} wierszy)", "--", "status.md"], capture_output=True, text=True)
+        if r.returncode: print("COMMIT FAIL:", r.stdout[-200:], r.stderr[-200:]); sys.exit(1)
+    print(f"\nstatus.md: zmieniono {len(changed)} wierszy: " + ", ".join(f"{s}@{n}" for s, n in changed))

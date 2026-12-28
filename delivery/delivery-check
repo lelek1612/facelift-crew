@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""delivery-check: sprawdza w logu Postfixa (docker mail-server), czy maile z sent-log.txt zostaly
+przyjete przez serwer odbiorcy. Bez modelu. Zapis: wiki firmy/dostarczenie.tsv.
+Wyjscie (stdout): tylko ZMIANY (nowe dostarczone/odbite/zalegajace); brak zmian = pusto (cron silent).
+Uzycie: delivery-check [--since 72h] [--dry-run]"""
+import re, subprocess, sys, glob, os, datetime
+SENT_LOGS=[os.path.expanduser(f"~/.hermes/profiles/ember/mail/mailboxes/{m}/state/sent-log.txt") for m in ("outreach","legacy")]
+WIKI=os.path.expanduser("~/wiki-local-web"); TSV=f"{WIKI}/firmy/dostarczenie.tsv"
+since=sys.argv[sys.argv.index("--since")+1] if "--since" in sys.argv else "72h"
+dry="--dry-run" in sys.argv
+slugs={}
+for f in glob.glob(f"{WIKI}/firmy/*-draft.env"):
+    m=re.search(r'^TO="?([^"\n]+)"?',open(f).read(),re.M)
+    if m: slugs[m.group(1).lower()]=os.path.basename(f)[:-10]
+rows={}
+if os.path.exists(TSV):
+    for l in open(TSV).read().splitlines()[1:]:
+        p=l.split("\t")
+        if len(p)>=6: rows[(p[0],p[1])]=p
+log=subprocess.run(["docker","logs","--since",since,"mail-server"],capture_output=True,text=True).stdout.splitlines() if True else []
+ext=[l for l in log if "postfix/smtp[" in l and "status=" in l and "relay=127.0.0.1" not in l]
+changes=[]
+for l in [ln for p in SENT_LOGS if os.path.exists(p) for ln in open(p, encoding="utf-8").read().splitlines()]:
+    m=re.match(r"(\S+ \S+) to=(\S+)",l)
+    if not m: continue
+    ts,to=m.groups(); key=(ts,to)
+    if key in rows and rows[key][3] in("sent","bounced","poza_logiem"): continue
+    hits=[x for x in ext if f"to=<{to}>" in x]
+    age_h=(datetime.datetime.now()-datetime.datetime.strptime(ts,"%Y-%m-%d %H:%M:%S")).total_seconds()/3600
+    if not hits:
+        st,det=("poza_logiem","starszy niz okno logu") if age_h>int(re.sub(r"\D","",since)) else ("brak_w_logu","")
+    else:
+        x=hits[-1]; st=re.search(r"status=(\w+)",x).group(1)
+        det=re.search(r"status=\w+ \((.*)\)\s*$",x); det=(det.group(1) if det else "")[:160].replace("\t"," ")
+    old=rows.get(key,[None]*6)[3]
+    rows[key]=[ts,to,slugs.get(to.lower(),"?"),st,det,datetime.datetime.now().strftime("%Y-%m-%d %H:%M")]
+    if st!=old:
+        age=(datetime.datetime.now()-datetime.datetime.strptime(ts,"%Y-%m-%d %H:%M:%S")).total_seconds()/60
+        if st in("sent","bounced") or (st in("deferred","brak_w_logu") and age>60):
+            changes.append(f"{rows[key][2]} {to}: {st} {det}")
+if not dry:
+    with open(TSV,"w") as f:
+        f.write("wyslano\tadres\tslug\tstatus\tszczegoly\tsprawdzono\n")
+        for k in sorted(rows): f.write("\t".join(rows[k])+"\n")
+print("\n".join(changes))

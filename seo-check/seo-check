@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Wrapper: sam stdlib Pythona, bez node_modules i bez sieci (poza opcjonalnym --url).
+exec python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/seo_check.py" "$@"

@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""draft <slug> [--name NAZWA] [--wariant a|b|v4]: składa draft maila (bez modelu, nic nie wysyła).
+Czyta: wiki firmy/<slug>.md (adres, źródło, 'Nazwa w mailu'), manifest.tsv (link, data), demo (zdjęcia ze strony firmy),
+do-not-contact.csv. Pisze: wiki firmy/<slug>-mail.txt, (v3) -mail.html oraz firmy/<slug>-draft.env (TO, SUBJECT, DEMO, EXPIRES, WARIANT, HTML_FILE, NO_MAILBOX_FOOTER, CERT_OFERTA=1 gdy mail ma akapit o naprawie https).
+Kończy z kodem 1 przy wpisie na liście, braku adresu, braku opublikowanego dema albo błędzie dry-runu."""
+import csv, hashlib, html, json, os, re, secrets, subprocess, sys, datetime
+# zmienne DRAFT_* służą testom (python3 draft/test.py)
+WIKI = os.environ.get("DRAFT_WIKI", os.path.expanduser("~/wiki-local-web"))
+REPO = os.environ.get("DRAFT_REPO", os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+MANIFEST = os.environ.get("DRAFT_MANIFEST", os.path.expanduser("~/local-web-deploy/manifest.tsv"))
+LIVE = os.environ.get("DRAFT_LIVE", os.path.join(os.path.dirname(os.path.realpath(__file__)), "zywa.mjs"))  # sprawdzenie obserwacji na żywo (wariant b); test podstawia atrapę
+SEND = os.environ.get("DRAFT_SEND", os.path.expanduser("~/.hermes/profiles/ember/mail/send-mail.sh"))
+DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # jedno miejsce: lib/demo_base
+TOKENS = os.environ.get("DRAFT_TOKENS", os.path.expanduser("~/.hermes/local-secrets/wypisz/tokeny.tsv"))  # token<TAB>email<TAB>slug, poza repo; czyta usługa wypisz
+MAILID = os.environ.get("DRAFT_MAILID", os.path.join(REPO, "mail-identyfikacja"))  # szablony HTML v3 (*.src.html) i stopki; draft czyta źródła, nie zbudowane pliki
+MONTHS = ["stycznia","lutego","marca","kwietnia","maja","czerwca","lipca","sierpnia","września","października","listopada","grudnia"]
+
+def die(msg):
+    print("DRAFT FAIL:", msg); sys.exit(1)
+
+def unsub(slug, to):
+    """Token wypisania dla (adres, slug): ten sam przy ponownym draftcie, bo poprzedni mógł już wyjść w mailu."""
+    os.makedirs(os.path.dirname(TOKENS), mode=0o700, exist_ok=True)
+    for line in open(TOKENS, encoding="utf-8") if os.path.exists(TOKENS) else []:
+        p = line.rstrip("\n").split("\t")
+        if len(p) == 3 and p[1:] == [to, slug]: tok = p[0]; break
+    else:
+        tok = secrets.token_urlsafe(16)
+        with open(os.open(TOKENS, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a", encoding="utf-8") as f: f.write(f"{tok}\t{to}\t{slug}\n")
+    url = f"{DEMO_BASE}/wypisz/{tok}"
+    footer = f"\nNie chcą Państwo dostawać wiadomości? Kliknij: {url}. Można też odpisać „WYPISZ”.\n"
+    env = f'UNSUB_URL="{url}"\nLIST_UNSUBSCRIBE="<mailto:sender@example.com?subject=WYPISZ>, <{url}>"\nLIST_UNSUBSCRIBE_POST="List-Unsubscribe=One-Click"\n'
+    return footer, env, url
+
+args = sys.argv[1:]
+if not args: die("użycie: draft <slug> [--name NAZWA] | draft <slug> --wariant a|b | draft <slug> --wariant v4 --obserwacja \"zdanie.\" [--email A] [--zrodlo URL]")
+slug = args[0]
+def opt(flag):
+    if flag not in args: return None
+    i = args.index(flag) + 1
+    if i >= len(args): die(f"{flag} bez wartości")
+    return args[i]
+name = opt("--name"); wariant = opt("--wariant")
+if wariant not in (None, "a", "b", "v4"): die("--wariant: a, b albo v4")
+if wariant is None: wariant = "ab"[int(hashlib.sha1(slug.encode()).hexdigest()[-1], 16) % 2]  # parzystość skrótu sluga: stały, powtarzalny przydział test A/B
+factsf = f"{WIKI}/firmy/{slug}.md"
+# v4 może działać na samych parametrach; v3 jak dotąd wymaga pliku faktów
+facts = open(factsf, encoding="utf-8").read() if wariant != "v4" or os.path.exists(factsf) else ""
+
+to = opt("--email")
+if not to:
+    m = re.search(r"Mail firmowy:\s*(\S+@\S+)", facts)
+    if not m: die("brak linii 'Mail firmowy:' w pliku faktów (albo --email)")
+    to = m.group(1).strip("`.,;")
+srcurl = opt("--zrodlo")
+if not srcurl:
+    m = re.search(r"Źródło adresu \(URL\):\s*(https?://\S+)", facts)
+    if not m: die("brak linii 'Źródło adresu (URL):' (albo --zrodlo)")
+    srcurl = m.group(1)
+if not re.match(r"https?://", srcurl): die("--zrodlo musi być URL-em http(s)")
+src = re.sub(r"^https?://(www\.)?", "", srcurl.rstrip(".,;)"))
+if not name:
+    m = re.search(r"Nazwa w mailu:\s*(.+)", facts)
+    if not m: die("brak 'Nazwa w mailu:' w faktach i brak --name")
+    name = m.group(1).strip()
+
+for row in csv.reader(open(f"{REPO}/do-not-contact.csv", encoding="utf-8")):
+    if row and row[0].strip().lower() in (to.lower(), to.split("@")[1].lower()): die(f"{to} jest na liście nie kontaktować")
+
+if wariant == "v4":
+    obs = (opt("--obserwacja") or (re.search(r"Obserwacja v4:\s*(.+)", facts) or [None, ""])[1]).strip()
+    if not obs: die("v4 wymaga --obserwacja (albo linii 'Obserwacja v4:' w faktach)")
+    if obs[-1] not in ".!": die("obserwacja ma być pełnym zdaniem zakończonym kropką")
+    domena = src.split("/")[0]
+    obs_lc = obs[0].lower() + obs[1:]
+    subject = f"Strona {name}"
+    body = f"""Dzień dobry,
+
+piszę w sprawie strony {domena}. Otworzyłem ją i zauważyłem jedną rzecz: {obs_lc} Adres znalazłem na Państwa publicznej stronie.
+
+Czy mogę przesłać krótki podgląd, jak mogłaby wyglądać na telefonie? Jeśli to niepotrzebne, wystarczy odpisać „nie, dziękuję”.
+
+Pozdrawiam,
+Imię Nazwisko
+"""
+    foot, uenv, _ = unsub(slug, to)
+    mailf = f"{WIKI}/firmy/{slug}-mail.txt"
+    open(mailf, "w", encoding="utf-8").write(body + foot)
+    open(f"{WIKI}/firmy/{slug}-draft.env", "w", encoding="utf-8").write(f'TO="{to}"\nSUBJECT="{subject}"\nSOURCE="{src}"\nWARIANT="v4"\nOBSERWACJA="{obs.replace(chr(34), chr(39))}"\n{uenv}')
+    r = subprocess.run([SEND, "--dry-run", "outreach", to, subject, mailf], capture_output=True, text=True)
+    if r.returncode != 0: die("dry-run: " + (r.stdout + r.stderr)[-300:])
+    print(f"DRAFT OK\nWariant: v4\nDo: {to}\nŹródło adresu: {src}\nTemat: {subject}\nObserwacja: {obs}\nDo-not-contact: brak wpisu\nDry-run: OK\nPlik: {mailf}")
+    sys.exit(0)
+
+rows = [r.split("\t") for r in open(MANIFEST, encoding="utf-8").read().splitlines()[1:]]
+pub = [r for r in rows if r[0] == slug and r[4] == "published"]
+if not pub: die("brak opublikowanego dema w manifest.tsv")
+_, token, _, exp, _ = pub[-1][:5]
+d = datetime.date.fromisoformat(exp)
+expires = f"{d.day} {MONTHS[d.month-1]} {d.year}"
+url = f"{DEMO_BASE}/demo/{token}/"
+
+photos = subprocess.run(["grep", "-rlq", "FOTO-ZE-STRONY-FIRMY", f"{REPO}/{slug}-v1"], capture_output=True).returncode == 0
+photo_sentence = " Zdjęcia w podglądzie pochodzą z Państwa obecnej strony i znikną razem z nim." if photos else ""
+def short_name():
+    m = re.search(r"Nazwa krótka w temacie:\s*(.+)", facts)
+    n = m.group(1).strip() if m else re.split(r" - | – |,", name)[0].strip()
+    room = 50 - len("Widoczność  w sieci – podgląd")  # limit całego tematu ok. 50 znaków
+    if len(n) <= room: return n
+    cut = n[:room + 1].rsplit(" ", 1)[0] if " " in n[:room + 1] else n  # do pełnego słowa; jedno długie słowo zostaje
+    return cut.rstrip(" ,-–")
+
+def live_check():
+    """Wynik żywej weryfikacji (zywa.mjs: obserwacja, https_problem, host) albo {}; błąd narzędzia = brak wyniku, nie zgadywanie."""
+    site = (re.search(r"^- Strona:\s*(https?://\S+)", facts, re.M) or [None, srcurl])[1]
+    try:
+        r = subprocess.run([LIVE, site], capture_output=True, text=True, timeout=120)
+        return json.loads(r.stdout) if r.returncode == 0 else {}
+    except Exception:
+        return {}
+
+CERT_POWOD = {"cert_domena": "certyfikat jest wystawiony na inną domenę", "cert_wygasl": "certyfikat wygasł"}
+def cert_oferta(live):
+    """Akapit z ofertą naprawy https (bez kwoty) albo "": powód wynika z wyniku żywej weryfikacji."""
+    p, h = live.get("https_problem"), live.get("host")
+    if not h or not re.fullmatch(r"[\w.-]+", h): return ""
+    if p in CERT_POWOD:
+        return f"Przy okazji: przy wejściu na https://{h}/ przeglądarki pokazują ostrzeżenie o niebezpiecznym połączeniu ({CERT_POWOD[p]}), więc część osób może nie wejść na stronę. Jeśli nie zależy Państwu na nowej stronie, mogę naprawić samo to (certyfikat i przekierowanie na https) za drobną opłatą, po uzgodnieniu dostępu do hostingu."
+    if p == "brak_redirect":
+        return f"Przy okazji: adres http://{h}/ nie przekierowuje na bezpieczne połączenie https. Mogę naprawić samo to za drobną opłatą, po uzgodnieniu dostępu do hostingu."
+    return ""
+
+live = live_check()
+cert = cert_oferta(live)
+cert_txt = cert + "\n\n" if cert else ""
+
+if wariant == "a":
+    subject = f"Nowa strona dla {name} – gotowy podgląd, bez zobowiązań"
+    body = f"""Dzień dobry,
+
+nazywam się Imię Nazwisko, zajmuję się stronami i aplikacjami internetowymi. Adres znalazłem na publicznej stronie firmy {name} ({src}). Przygotowałem dla Państwa nową wersję strony:
+
+{url}?src=a
+
+To działająca strona: dobrze wygląda na telefonie, szybko się ładuje, ma formularz kontaktowy (w podglądzie pokazowy) i mapę dojazdu. Jest też przygotowana pod wyszukiwarki (struktura, tytuły, opisy).{photo_sentence}
+
+{cert_txt}Do wyboru:
+• [CENA] jednorazowo, pliki należą do Państwa,
+• [CENA] na start + [CENA]/mies.: hosting, HTTPS, kopie, monitoring i jedna drobna zmiana miesięcznie.
+
+Podgląd jest bezpłatny i niezobowiązujący. Jeśli Państwo się nie odezwą, zniknie sam {expires} i nie będę nic ponaglał. Jeśli to niepotrzebne, wystarczy odpisać „nie, dziękuję”.
+
+Pozdrawiam,
+"""
+else:
+    subject = f"Widoczność {short_name()} w sieci – podgląd"
+    obs = live.get("obserwacja")
+    insert = (f"Na obecnej stronie zauważyłem, że {obs}. W nowej wersji to jest rozwiązane. Proszę zajrzeć, zajmie to minutę, a podgląd można swobodnie przeklikać." if obs else
+              "Dzięki temu osoby, które szukają w Google usług takich jak Państwa, mają większą szansę trafić na stronę firmy i od razu zadzwonić albo napisać. Proszę zajrzeć, zajmie to minutę, a podgląd można swobodnie przeklikać.")
+    body = f"""Dzień dobry,
+
+nazywam się Imię Nazwisko, zajmuję się stronami i aplikacjami internetowymi. Adres znalazłem na publicznej stronie firmy {name} ({src}). Przygotowałem dla Państwa nową wersję strony, tak żeby firma była lepiej widoczna w wyszukiwarce:
+
+{url}?src=b
+
+Od strony widoczności: czytelna struktura, tytuły i opisy stron dla wyszukiwarek, szybkie ładowanie i dobry wygląd na telefonie. Jest też mapa dojazdu i formularz kontaktowy (w podglądzie pokazowy).{photo_sentence}
+
+{insert}
+
+{cert_txt}Jeśli strona się spodoba, wdrożę ją na Państwa domenie i zajmę się resztą: Państwo nic nie muszą konfigurować. Są dwie formy współpracy:
+• [CENA] jednorazowo, pliki należą do Państwa,
+• [CENA] na start + [CENA]/mies.: hosting, HTTPS, kopie, monitoring i jedna drobna zmiana miesięcznie.
+
+Podgląd jest bezpłatny i niezobowiązujący. Jeśli Państwo się nie odezwą, zniknie sam {expires} i nie będę nic ponaglał. Jeśli to niepotrzebne, wystarczy odpisać „nie, dziękuję”.
+
+Pozdrawiam,
+"""
+def hv(unsub_url, link):
+    return {"NAZWA_FIRMY": name, "ZRODLO": src, "DEMO_URL": link, "DATA_WYGASNIECIA": expires, "UNSUB_URL": unsub_url,
+            "ZDJECIA": photo_sentence, "WSTAWKA": insert if wariant == "b" else ""}
+CERT_P = '<p style="font-family:Georgia,\'Times New Roman\',serif;font-size:17px;line-height:26px;color:#101c33;margin:0 0 16px 0;">%s</p>\n            '
+
+def fill(tpl, v, esc=False):
+    tpl = tpl.replace("<!--CERT-->", CERT_P % html.escape(cert) if cert else "")
+    for k, x in v.items(): tpl = tpl.replace("{{" + k + "}}", html.escape(x) if esc else x)
+    return tpl
+def read(n): return open(f"{MAILID}/{n}", encoding="utf-8").read()
+tpl_html = read("szablon-maila.src.html" if wariant == "a" else "szablon-maila-b.src.html").replace("<!--FOOTER-->", read("footer.html"))
+link = f"{url}?src={wariant}"
+if os.environ.get("DRAFT_PREVIEW"):  # podgląd: treść na stdout, bez zapisu draftu, tokenu i dry-runu; DRAFT_PREVIEW_HTML=<plik> zapisuje też HTML (z przykładowym linkiem wypisania)
+    if os.environ.get("DRAFT_PREVIEW_HTML"):
+        open(os.environ["DRAFT_PREVIEW_HTML"], "w", encoding="utf-8").write(fill(tpl_html, hv("https://example.com/wypisz/PODGLAD", link), True))
+    print(f"Temat: {subject}\n\n{body}"); sys.exit(0)
+foot, uenv, uurl = unsub(slug, to)
+mailf = f"{WIKI}/firmy/{slug}-mail.txt"; htmlf = f"{WIKI}/firmy/{slug}-mail.html"
+txt = body + "\n" + fill(read("footer.txt"), {"UNSUB_URL": uurl})
+htm = fill(tpl_html, hv(uurl, link), True)
+for f, t in ((mailf, txt), (htmlf, htm)):
+    if "{{" in t: die(f"niepodstawiona zmienna {{{{...}}}} w {f}")
+open(mailf, "w", encoding="utf-8").write(txt); open(htmlf, "w", encoding="utf-8").write(htm)
+open(f"{WIKI}/firmy/{slug}-draft.env", "w", encoding="utf-8").write(f'TO="{to}"\nSUBJECT="{subject}"\nDEMO="{url}"\nEXPIRES="{exp}"\nSOURCE="{src}"\nWARIANT="{wariant}"\nHTML_FILE="{htmlf}"\nNO_MAILBOX_FOOTER=1\n{"CERT_OFERTA=1" + chr(10) if cert else ""}{uenv}')
+r = subprocess.run([SEND, "--dry-run", "outreach", to, subject, mailf], capture_output=True, text=True)
+if r.returncode != 0: die("dry-run: " + (r.stdout + r.stderr)[-300:])
+mc = [l.strip() for l in facts.splitlines() if "mailcheck" in l.lower()]
+print(f"DRAFT OK\nWariant: {wariant}\nDo: {to}\nZródło adresu: {src}\nTemat: {subject}\nDemo: {url} (wygasa {exp})\nZdjęcia ze strony firmy: {'tak' if photos else 'nie'}\nDo-not-contact: brak wpisu\nMailcheck (z faktów): {mc[0][:200] if mc else 'brak linii'}\nDry-run: OK\nPlik: {mailf}")
