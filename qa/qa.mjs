@@ -1,4 +1,4 @@
-// tools/qa: mechaniczna część QA dema dla Wandy. Bez modelu; krótki raport PASS/FAIL/niezweryfikowane.
+// tools/qa: mechaniczna część QA dema dla Reviewer. Bez modelu; krótki raport PASS/FAIL/niezweryfikowane.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';

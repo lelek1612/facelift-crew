@@ -1,4 +1,4 @@
-# Konrad: infrastruktura i publikacja
+# Publisher: infrastruktura i publikacja
 
 Plik opracowany na podstawie roboczej instrukcji roli; usunięto dane, ścieżki i treści spoza tego projektu.
 

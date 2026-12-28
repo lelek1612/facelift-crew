@@ -1,4 +1,4 @@
-# Ember: ruch pocztowy
+# Mailer: ruch pocztowy
 
 Plik opracowany na podstawie roboczej instrukcji roli; usunięto dane, ścieżki i treści spoza tego projektu.
 

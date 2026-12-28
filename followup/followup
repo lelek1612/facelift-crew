@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..
 import fblib as F
 DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # jedno miejsce: lib/demo_base
 
-SEND = os.environ.get("FB_SEND", os.path.expanduser("~/.hermes/profiles/ember/mail/send-mail.sh"))
+SEND = os.environ.get("FB_SEND", os.path.expanduser("~/.hermes/profiles/mailer/mail/send-mail.sh"))
 def die(msg): print("FOLLOWUP FAIL:", msg); sys.exit(1)
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]

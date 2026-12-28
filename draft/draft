@@ -8,11 +8,11 @@ import csv, hashlib, html, json, os, re, secrets, subprocess, sys, datetime
 WIKI = os.environ.get("DRAFT_WIKI", os.path.expanduser("~/wiki-local-web"))
 REPO = os.environ.get("DRAFT_REPO", os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 MANIFEST = os.environ.get("DRAFT_MANIFEST", os.path.expanduser("~/local-web-deploy/manifest.tsv"))
-LIVE = os.environ.get("DRAFT_LIVE", os.path.join(os.path.dirname(os.path.realpath(__file__)), "zywa.mjs"))  # sprawdzenie obserwacji na żywo (wariant b); test podstawia atrapę
-SEND = os.environ.get("DRAFT_SEND", os.path.expanduser("~/.hermes/profiles/ember/mail/send-mail.sh"))
+LIVE = os.environ.get("DRAFT_LIVE", os.path.join(os.path.dirname(os.path.realpath(__file__)), "live-check.mjs"))  # sprawdzenie obserwacji na żywo (wariant b); test podstawia atrapę
+SEND = os.environ.get("DRAFT_SEND", os.path.expanduser("~/.hermes/profiles/mailer/mail/send-mail.sh"))
 DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # jedno miejsce: lib/demo_base
-TOKENS = os.environ.get("DRAFT_TOKENS", os.path.expanduser("~/.hermes/local-secrets/wypisz/tokeny.tsv"))  # token<TAB>email<TAB>slug, poza repo; czyta usługa wypisz
-MAILID = os.environ.get("DRAFT_MAILID", os.path.join(REPO, "mail-identyfikacja"))  # szablony HTML v3 (*.src.html) i stopki; draft czyta źródła, nie zbudowane pliki
+TOKENS = os.environ.get("DRAFT_TOKENS", os.path.expanduser("~/.hermes/local-secrets/unsubscribe/tokeny.tsv"))  # token<TAB>email<TAB>slug, poza repo; czyta usługa `unsubscribe`
+MAILID = os.environ.get("DRAFT_MAILID", os.path.join(REPO, "mail-templates"))  # szablony HTML v3 (*.src.html) i stopki; draft czyta źródła, nie zbudowane pliki
 MONTHS = ["stycznia","lutego","marca","kwietnia","maja","czerwca","lipca","sierpnia","września","października","listopada","grudnia"]
 
 def die(msg):
@@ -27,7 +27,7 @@ def unsub(slug, to):
     else:
         tok = secrets.token_urlsafe(16)
         with open(os.open(TOKENS, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a", encoding="utf-8") as f: f.write(f"{tok}\t{to}\t{slug}\n")
-    url = f"{DEMO_BASE}/wypisz/{tok}"
+    url = f"{DEMO_BASE}/unsubscribe/{tok}"
     footer = f"\nNie chcą Państwo dostawać wiadomości? Kliknij: {url}. Można też odpisać „WYPISZ”.\n"
     env = f'UNSUB_URL="{url}"\nLIST_UNSUBSCRIBE="<mailto:sender@example.com?subject=WYPISZ>, <{url}>"\nLIST_UNSUBSCRIBE_POST="List-Unsubscribe=One-Click"\n'
     return footer, env, url
@@ -111,7 +111,7 @@ def short_name():
     return cut.rstrip(" ,-–")
 
 def live_check():
-    """Wynik żywej weryfikacji (zywa.mjs: obserwacja, https_problem, host) albo {}; błąd narzędzia = brak wyniku, nie zgadywanie."""
+    """Wynik żywej weryfikacji (live-check.mjs: obserwacja, https_problem, host) albo {}; błąd narzędzia = brak wyniku, nie zgadywanie."""
     site = (re.search(r"^- Strona:\s*(https?://\S+)", facts, re.M) or [None, srcurl])[1]
     try:
         r = subprocess.run([LIVE, site], capture_output=True, text=True, timeout=120)
@@ -185,11 +185,11 @@ def fill(tpl, v, esc=False):
     for k, x in v.items(): tpl = tpl.replace("{{" + k + "}}", html.escape(x) if esc else x)
     return tpl
 def read(n): return open(f"{MAILID}/{n}", encoding="utf-8").read()
-tpl_html = read("szablon-maila.src.html" if wariant == "a" else "szablon-maila-b.src.html").replace("<!--FOOTER-->", read("footer.html"))
+tpl_html = read("mail-template.src.html" if wariant == "a" else "mail-template-b.src.html").replace("<!--FOOTER-->", read("footer.html"))
 link = f"{url}?src={wariant}"
 if os.environ.get("DRAFT_PREVIEW"):  # podgląd: treść na stdout, bez zapisu draftu, tokenu i dry-runu; DRAFT_PREVIEW_HTML=<plik> zapisuje też HTML (z przykładowym linkiem wypisania)
     if os.environ.get("DRAFT_PREVIEW_HTML"):
-        open(os.environ["DRAFT_PREVIEW_HTML"], "w", encoding="utf-8").write(fill(tpl_html, hv("https://example.com/wypisz/PODGLAD", link), True))
+        open(os.environ["DRAFT_PREVIEW_HTML"], "w", encoding="utf-8").write(fill(tpl_html, hv("https://example.com/unsubscribe/PODGLAD", link), True))
     print(f"Temat: {subject}\n\n{body}"); sys.exit(0)
 foot, uenv, uurl = unsub(slug, to)
 mailf = f"{WIKI}/firmy/{slug}-mail.txt"; htmlf = f"{WIKI}/firmy/{slug}-mail.html"

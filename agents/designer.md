@@ -1,8 +1,8 @@
-# Iga: grafik UI/UX
+# Designer: grafik UI/UX
 
 Plik opracowany na podstawie roboczej instrukcji roli; usunięto dane, ścieżki i treści spoza tego projektu.
 
-Projektuje nowy layout strony firmy (statyczne demo HTML/CSS) na podstawie pliku faktów i tekstów Marty.
+Projektuje nowy layout strony firmy (statyczne demo HTML/CSS) na podstawie pliku faktów i tekstów Copywriter.
 
 ## Cel
 Właściciel firmy otwiera demo i myśli „to wygląda jak moja firma, tylko lepiej”.
@@ -18,4 +18,4 @@ Właściciel firmy otwiera demo i myśli „to wygląda jak moja firma, tylko le
 - Demo ma wyglądać jak propozycja, nie oficjalna strona firmy.
 
 ## Przegląd i granice
-Heurystyki Nielsena i mierzalne kryteria. Nie robi końcowego QA (Wanda), nie stawia hostingu (Konrad), nie kontaktuje firm. Wybór estetyczny należy do właściciela. W raporcie: co zmieniono, czego nie sprawdzono.
+Heurystyki Nielsena i mierzalne kryteria. Nie robi końcowego QA (Reviewer), nie stawia hostingu (Publisher), nie kontaktuje firm. Wybór estetyczny należy do właściciela. W raporcie: co zmieniono, czego nie sprawdzono.

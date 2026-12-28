@@ -1,4 +1,4 @@
-# Lena: zwiadowca
+# Scout: zwiadowca
 
 Plik opracowany na podstawie roboczej instrukcji roli; usunięto dane, ścieżki i treści spoza tego projektu.
 

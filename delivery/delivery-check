@@ -4,7 +4,7 @@ przyjete przez serwer odbiorcy. Bez modelu. Zapis: wiki firmy/dostarczenie.tsv.
 Wyjscie (stdout): tylko ZMIANY (nowe dostarczone/odbite/zalegajace); brak zmian = pusto (cron silent).
 Uzycie: delivery-check [--since 72h] [--dry-run]"""
 import re, subprocess, sys, glob, os, datetime
-SENT_LOGS=[os.path.expanduser(f"~/.hermes/profiles/ember/mail/mailboxes/{m}/state/sent-log.txt") for m in ("outreach","legacy")]
+SENT_LOGS=[os.path.expanduser(f"~/.hermes/profiles/mailer/mail/mailboxes/{m}/state/sent-log.txt") for m in ("outreach","legacy")]
 WIKI=os.path.expanduser("~/wiki-local-web"); TSV=f"{WIKI}/firmy/dostarczenie.tsv"
 since=sys.argv[sys.argv.index("--since")+1] if "--since" in sys.argv else "72h"
 dry="--dry-run" in sys.argv

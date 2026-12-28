@@ -34,11 +34,11 @@ class Chain(unittest.TestCase):
         r = self.run_chain("--dry-run", "--show-bodies")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.count("\n[") + 1, 8)
-        self.assertNotRegex(r.stdout, r"\{(slug|firma|wanda|fix|verif|ember|similar|place)\}")
+        self.assertNotRegex(r.stdout, r"\{(slug|firma|reviewer|fix|verif|mailer|similar|place)\}")
         self.assertIn("--initial-status blocked", r.stdout)
-        self.assertIn("MAIL_APPROVED_TASK=<id:ember>", r.stdout)
+        self.assertIn("MAIL_APPROVED_TASK=<id:mailer>", r.stdout)
         self.assertIn("tylko <id:draft>", r.stdout)
-        for k in ("iga", "fix"):  # trzy skille na kartach Igi, Wanda bez zmian
+        for k in ("designer", "fix"):  # trzy skille na kartach Designer, Reviewer bez zmian
             self.assertRegex(r.stdout, rf"\[{k}\s*\].*--skill hallmark --skill design-md --skill modern-web-guidance")
         self.assertEqual(r.stdout.count("modern-web-guidance --"), 0)
         self.assertEqual(r.stdout.count("--skill modern-web-guidance"), 2)
@@ -61,7 +61,7 @@ class Chain(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual([c[0] for c in calls], ["create"] * 8 + ["edit", "notify-subscribe"])
         self.assertEqual(calls[-1][1], "t_0007")  # karta draftu (7.)
-        ember = calls[7]; self.assertIn("blocked", ember)
+        mailer = calls[7]; self.assertIn("blocked", mailer)
         self.assertEqual(calls[8][1], "t_0008")
         self.assertIn("MAIL_APPROVED_TASK=t_0008 ", calls[8][3])
         self.assertTrue(all("--parent" in c and c[c.index("--parent") + 1] == f"t_{i:04d}" for i, c in enumerate(calls[1:8], 1)))

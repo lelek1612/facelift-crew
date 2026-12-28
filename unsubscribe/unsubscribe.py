@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""wypisz: rezygnacja z maili jednym linkiem. Tylko stdlib. Opis: README.md.
-GET /wypisz/<token> pokazuje przycisk i niczego nie zmienia; POST (przycisk albo RFC 8058 One-Click) wypisuje."""
+"""unsubscribe: rezygnacja z maili jednym linkiem. Tylko stdlib. Opis: README.md.
+GET /unsubscribe/<token> pokazuje przycisk i niczego nie zmienia; POST (przycisk albo RFC 8058 One-Click) wypisuje."""
 import csv, datetime, io, os, re, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
 
 HOME = os.path.expanduser("~")
-DATA = os.environ.get("WYPISZ_DATA", f"{HOME}/.hermes/local-secrets/wypisz")  # poza repo: tokeny, kolejka, log
-TOKENS = os.environ.get("WYPISZ_TOKENS", f"{DATA}/tokeny.tsv")  # token<TAB>email<TAB>slug
-QUEUE = os.environ.get("WYPISZ_QUEUE", f"{DATA}/kolejka-demo.txt")
-LOG = os.environ.get("WYPISZ_LOG", f"{DATA}/wypisz.log")
-REPO = os.environ.get("WYPISZ_REPO", f"{HOME}/projects/facelift-crew")
-WIKI = os.environ.get("WYPISZ_WIKI", f"{HOME}/wiki-local-web")
-DRAIN = os.environ.get("WYPISZ_DRAIN", os.path.join(os.path.dirname(os.path.realpath(__file__)), "usun-demo"))
+DATA = os.environ.get("UNSUBSCRIBE_DATA", f"{HOME}/.hermes/local-secrets/unsubscribe")  # poza repo: tokeny, kolejka, log
+TOKENS = os.environ.get("UNSUBSCRIBE_TOKENS", f"{DATA}/tokeny.tsv")  # token<TAB>email<TAB>slug
+QUEUE = os.environ.get("UNSUBSCRIBE_QUEUE", f"{DATA}/kolejka-demo.txt")
+LOG = os.environ.get("UNSUBSCRIBE_LOG", f"{DATA}/unsubscribe.log")
+REPO = os.environ.get("UNSUBSCRIBE_REPO", f"{HOME}/projects/facelift-crew")
+WIKI = os.environ.get("UNSUBSCRIBE_WIKI", f"{HOME}/wiki-local-web")
+DRAIN = os.environ.get("UNSUBSCRIBE_DRAIN", os.path.join(os.path.dirname(os.path.realpath(__file__)), "unpublish-queue"))
 NOTE = "rezygnacja przez link"
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{22}$")
 # Wpis całej domeny blokowałby tysiące cudzych firm, więc dla poczty publicznej tylko adres.
@@ -22,7 +22,7 @@ LOCK = threading.Lock()
 
 CSS = "body{font:1.1rem/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#222}button{font:inherit;padding:.6rem 1.2rem;cursor:pointer}small{color:#666}"
 PAGE = """<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>Rezygnacja z wiadomości</title><link rel="stylesheet" href="/wypisz/style.css"></head>
+<meta name="robots" content="noindex,nofollow"><title>Rezygnacja z wiadomości</title><link rel="stylesheet" href="/unsubscribe/style.css"></head>
 <body><h1>Rezygnacja z wiadomości</h1>%s<p><small>example.com</small></p></body></html>"""
 ASK = '<p>Aby nie dostawać więcej wiadomości, potwierdź rezygnację.</p><form method="post"><button type="submit">Potwierdź rezygnację</button></form>'
 DONE = "<p>Gotowe. Nie będziemy już wysyłać wiadomości na ten adres.</p>"
@@ -79,8 +79,8 @@ def queue_demo(slug):
     have = open(QUEUE).read().split() if os.path.exists(QUEUE) else []
     if slug not in have:
         with open(os.open(QUEUE, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a") as f: f.write(slug + "\n")
-    try:  # usunięcie dema to osobny krok; bez uprawnień zostaje w kolejce dla Konrada
-        subprocess.run([DRAIN], timeout=60, capture_output=True, env={**os.environ, "WYPISZ_QUEUE": QUEUE})
+    try:  # usunięcie dema to osobny krok; bez uprawnień zostaje w kolejce dla Publisher
+        subprocess.run([DRAIN], timeout=60, capture_output=True, env={**os.environ, "UNSUBSCRIBE_QUEUE": QUEUE})
     except Exception:
         pass
 
@@ -107,11 +107,11 @@ class H(BaseHTTPRequestHandler):
         self.wfile.write(b)
 
     def token(self):
-        m = re.match(r"^/wypisz/([^/?#]+)$", self.path.split("?")[0])
+        m = re.match(r"^/unsubscribe/([^/?#]+)$", self.path.split("?")[0])
         return m.group(1) if m else None
 
     def do_GET(self):
-        if self.path.split("?")[0] == "/wypisz/style.css": return self.send(200, CSS, "text/css; charset=utf-8")
+        if self.path.split("?")[0] == "/unsubscribe/style.css": return self.send(200, CSS, "text/css; charset=utf-8")
         t = self.token()
         if t and lookup(t):
             log(t, "pokazano"); return self.send(200, PAGE % ASK)
@@ -131,5 +131,5 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("WYPISZ_PORT", "8089"))
-    ThreadingHTTPServer((os.environ.get("WYPISZ_BIND", "127.0.0.1"), port), H).serve_forever()
+    port = int(os.environ.get("UNSUBSCRIBE_PORT", "8089"))
+    ThreadingHTTPServer((os.environ.get("UNSUBSCRIBE_BIND", "127.0.0.1"), port), H).serve_forever()

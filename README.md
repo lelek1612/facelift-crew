@@ -9,17 +9,17 @@ Agents are [Hermes](https://hermes-agent.nousresearch.com/docs) profiles that ha
 
 | Agent | Role |
 |---|---|
-| Adam | Orchestrator and outreach: creates the cards, reports to the owner |
-| Lena | Scout: finds and pre-qualifies businesses |
-| Marta | Facts and copy from the business's own public site; runs the mail draft step |
-| Iga | UI/UX design of the demo page |
-| Wanda | Design critique and QA |
-| Konrad | Publishes the demo |
-| Ember | Sends the mail |
+| Orchestrator | Orchestrator and outreach: creates the cards, reports to the owner |
+| Scout | Scout: finds and pre-qualifies businesses |
+| Copywriter | Facts and copy from the business's own public site; runs the mail draft step |
+| Designer | UI/UX design of the demo page |
+| Reviewer | Design critique and QA |
+| Publisher | Publishes the demo |
+| Mailer | Sends the mail |
 
 ## Chain
 
-Lena (search) → **owner picks a business** → Marta (facts, copy) → Iga (demo) → Wanda (critique) → Iga (one fix round) → Wanda (verification) → Konrad (publish) → Marta (draft, script) → **owner approves the mail** → Ember (send).
+Scout (search) → **owner picks a business** → Copywriter (facts, copy) → Designer (demo) → Reviewer (critique) → Designer (one fix round) → Reviewer (verification) → Publisher (publish) → Copywriter (draft, script) → **owner approves the mail** → Mailer (send).
 
 [`chain/`](chain/) creates the whole sequence as dependent cards. The send card starts blocked.
 
@@ -41,7 +41,7 @@ Details: [`orchestration/`](orchestration/).
 | `photos/` | Fetches and resizes images |
 | `mapimg/` | Static OpenStreetMap image with a pin |
 | `mailcheck/` | E-mail address verification |
-| `wypisz/` | One-click unsubscribe service (RFC 8058) |
+| `unsubscribe/` | One-click unsubscribe service (RFC 8058) |
 | `chain/` | Creates the card chain for one business |
 | `draft/` | Builds the mail draft |
 | `report/` | Delivery report after a chain |

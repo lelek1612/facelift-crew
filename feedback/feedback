@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""feedback [--update-status]: raport po wysyłce (bez modelu, nic nie wysyła). Źródła: sent-log Embera, firmy/dostarczenie.tsv,
+"""feedback [--update-status]: raport po wysyłce (bez modelu, nic nie wysyła). Źródła: sent-log Mailer, firmy/dostarczenie.tsv,
 skrzynka legacy (himalaya, odczyt), manifest.tsv. --update-status przepisuje wiersz firmy w wiki status.md i commituje w wiki.
 Kod 0 = raport wypisany (także gdy skrzynka nieczytelna: wtedy to widać w raporcie)."""
 import os, re, subprocess, sys

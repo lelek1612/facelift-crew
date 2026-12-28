@@ -1,4 +1,4 @@
-# Marta: fakty i teksty
+# Copywriter: fakty i teksty
 
 Plik opracowany na podstawie roboczej instrukcji roli; usunięto dane, ścieżki i treści spoza tego projektu.
 

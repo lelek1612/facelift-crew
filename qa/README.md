@@ -1,4 +1,4 @@
-# tools/qa: mechaniczna część QA dema dla Wandy (bez modelu)
+# tools/qa: mechaniczna część QA dema dla Reviewer (bez modelu)
 1. Uruchom: `tools/qa/qa <katalog-dema> --facts ~/wiki-local-web/firmy/<slug>.md [--forbid "fraza1|fraza2"] [--out katalog] [--no-lighthouse]`; skrypt sam odpala `tools/check/check` (Lighthouse chyba że `--no-lighthouse`).
 2. Wynik: krótki raport na stdout (ok. 25–60 linii) + `pierwszy-ekran-768.png` i wynik `tools/check` w `--out` (domyślnie `./qa-wynik-<katalog>`). Kod wyjścia: 0 = brak FAIL, 1 = są FAIL, 2 = błąd użycia/narzędzia.
 3. Wymaga `tools/check/node_modules` (Playwright, Chromium); testy: `npm test` w tym katalogu (ok. 1 min, fixtures w `test/fixtures`, `--no-check` pomija `tools/check`).

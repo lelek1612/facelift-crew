@@ -12,7 +12,7 @@ Pobieranie i skalowanie zdjęć ze strony firmy do dema. Bez modelu, determinist
 - Wynik: `orig/` (oryginały bez zmian, z EXIF i GPS: nie wkładać do dema), `demo/` (WebP jakość 82, dłuższy bok ≤ 1920, nigdy nie powiększa, EXIF obrócony i wycięty razem z GPS; JPEG, gdy WebP większy od oryginału), `manifest.json`, tabela na stdout.
 - Kolumna „uwaga": `oryginał < 1280 px: nie użyć na pełną szerokość`, `możliwie nieostre` (heurystyka: wariancja Laplasjanu, próg `BLUR_STDEV` w `photos.mjs`), `tylko wersja z sufiksem rozmiaru`.
 - Kod wyjścia 1, gdy któregoś zdjęcia nie udało się pobrać (reszta jest zapisana).
-- Skrypt nie ogląda zdjęć: czy są na nich osoby, sprawdza człowiek/Iga.
+- Skrypt nie ogląda zdjęć: czy są na nich osoby, sprawdza człowiek/Designer.
 
 ## 2. comments
 

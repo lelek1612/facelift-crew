@@ -1,4 +1,4 @@
-# Wanda: krytyka i QA
+# Reviewer: krytyka i QA
 
 Plik opracowany na podstawie roboczej instrukcji roli; usunięto dane, ścieżki i treści spoza tego projektu.
 

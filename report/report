@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """report <slug> [--no-qa] [--qa-out KATALOG]: wiadomość dla właściciela po zakończeniu łańcucha firmy (bez modelu, nic nie wysyła, niczego nie ocenia).
-Źródła: manifest.tsv (demo), komentarze kart w kanban.db (Wanda, Iga), qa (uruchamiany tu, bez Lighthouse), state.db profili marta/iga/wanda/konrad,
+Źródła: manifest.tsv (demo), komentarze kart w kanban.db (Reviewer, Designer), qa (uruchamiany tu, bez Lighthouse), state.db profili copywriter/designer/reviewer/publisher,
 wiki firmy/<slug>.md, -draft.env i -mail.txt. Wyjście: Markdown po polsku na stdout. Kod 1 = czegoś brakuje (lista na końcu)."""
 import argparse, os, re, sqlite3, subprocess, sys, tempfile
 
@@ -26,7 +26,7 @@ def read(path, what):
 
 
 def comments(slug, suffix):
-    """Komentarze najnowszej karty firmy o danym tytule (np. 'krytyka + QA (Wanda)'), od najstarszego."""
+    """Komentarze najnowszej karty firmy o danym tytule (np. 'krytyka + QA (Reviewer)'), od najstarszego."""
     con = ro(KDB)
     row = con.execute("select id from tasks where title like ? order by created_at desc limit 1", (f"{slug}%{suffix}",)).fetchone()
     if not row:
@@ -43,7 +43,7 @@ def first_line(text):
 
 def costs(slug):
     rows = []
-    for p in ("marta", "iga", "wanda", "konrad"):
+    for p in ("copywriter", "designer", "reviewer", "publisher"):
         try:
             con = ro(f"{PROFILES}/{p}/state.db")
             r = con.execute("select model, tool_call_count, estimated_cost_usd from sessions where title like ?", (f"%{slug}%",)).fetchall()
@@ -73,14 +73,14 @@ def main(argv=None):
     else:
         missing.append("opublikowane demo w manifest.tsv"); L += ["- BRAK opublikowanego dema w manifest.tsv"]
 
-    _, w = comments(slug, "krytyka + QA (Wanda)")
-    _, f = comments(slug, "poprawki (Iga)")
-    _, v = comments(slug, "weryfikacja poprawek (Wanda)")
-    L += ["", "## Oceny Wandy (pierwsza runda)", first_line(w[0]) if w else "BRAK komentarza krytyki",
-          "", "## Weryfikacja po poprawkach (Wanda)", first_line(v[-1]) if v else "BRAK komentarza weryfikacji",
-          "", "## Punkty pominięte przez Igę"]
+    _, w = comments(slug, "krytyka + QA (Reviewer)")
+    _, f = comments(slug, "poprawki (Designer)")
+    _, v = comments(slug, "weryfikacja poprawek (Reviewer)")
+    L += ["", "## Oceny Reviewer (pierwsza runda)", first_line(w[0]) if w else "BRAK komentarza krytyki",
+          "", "## Weryfikacja po poprawkach (Reviewer)", first_line(v[-1]) if v else "BRAK komentarza weryfikacji",
+          "", "## Punkty pominięte przez Designer"]
     skipped = [l for l in (f[-1].split("\n") if f else []) if re.match(r"\s*Pominięte", l)]
-    L += [f"- {s.strip()}" for s in skipped] or ["- brak linii „Pominięte” w zamykającym komentarzu Igi"]
+    L += [f"- {s.strip()}" for s in skipped] or ["- brak linii „Pominięte” w zamykającym komentarzu Designer"]
 
     L += ["", "## qa (bez Lighthouse)"]
     qa_dir = a.qa_out or tempfile.mkdtemp(prefix="report-qa-")
@@ -98,7 +98,7 @@ def main(argv=None):
         calls = sum(x[1] or 0 for x in r); usd = sum(x[2] or 0 for x in r)
         note = " (Haiku: koszt w bazie = 0,0, to brak wyceny, nie darmowo)" if r and all("haiku" in (x[0] or "") for x in r) and usd == 0 else ""
         L.append(f"- {p}: {calls} wywołań, {usd:.2f} USD, sesji: {len(r)}{note}".replace(".", ","))
-    L.append("- Adam: nie liczony tu (długie, mieszane sesje).")
+    L.append("- Orchestrator: nie liczony tu (długie, mieszane sesje).")
 
     env = read(f"{WIKI}/firmy/{slug}-draft.env", "draft.env")
     kv = dict(re.findall(r'^(\w+)="(.*)"$', env, re.M))

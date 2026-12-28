@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Obserwacja na żywo dla wariantu b: node zywa.mjs <url>. Wypisuje {"obserwacja": "...|null"}; jedyna podstawa: potwierdzony scroll w bok przy 390 px (próg 20 px), sam https/cert to null.
+// Obserwacja na żywo dla wariantu b: node live-check.mjs <url>. Wypisuje {"obserwacja": "...|null"}; jedyna podstawa: potwierdzony scroll w bok przy 390 px (próg 20 px), sam https/cert to null.
 // Wypisuje też https_problem (cert_domena|cert_wygasl|brak_redirect|null) dla akapitu z ofertą naprawy w mailu v3; inny błąd certyfikatu = null (bez zgadywania).
 // Reużywa scout (te same pomiary co przy v4). Błąd/niepewny pomiar (null) = brak obserwacji.
 import { checkUrl, launchBrowser } from '../scout/lib.mjs';
