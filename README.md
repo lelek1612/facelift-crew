@@ -9,8 +9,8 @@ Agents are [Hermes](https://hermes-agent.nousresearch.com/docs) profiles that ha
 
 | Agent | Role |
 |---|---|
-| Orchestrator | Orchestrator and outreach: creates the cards, reports to the owner |
-| Scout | Scout: finds and pre-qualifies businesses |
+| Orchestrator | Outreach lead: creates the cards, reports to the owner |
+| Scout | Finds and pre-qualifies businesses |
 | Copywriter | Facts and copy from the business's own public site; runs the mail draft step |
 | Designer | UI/UX design of the demo page |
 | Reviewer | Design critique and QA |
