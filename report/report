@@ -8,7 +8,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 WIKI = os.path.expanduser("~/wiki-local-web")
 DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # jedno miejsce: lib/demo_base
 MANIFEST = os.path.expanduser("~/local-web-deploy/manifest.tsv")
-KDB = os.environ.get("REPORT_KANBAN_DB", os.path.expanduser("~/.hermes/kanban/boards/local-web-redesign/kanban.db"))
+KDB = os.environ.get("REPORT_KANBAN_DB", os.path.expanduser("~/.hermes/kanban/boards/facelift-crew/kanban.db"))
 PROFILES = os.environ.get("REPORT_PROFILES", os.path.expanduser("~/.hermes/profiles"))
 missing = []
 

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CONTACT_EMAIL = 'contact@example.com';
-export const UA = `local-web-redesign-mapimg/1.0 (${CONTACT_EMAIL})`;
+export const UA = `facelift-crew-mapimg/1.0 (${CONTACT_EMAIL})`;
 export const TILE_SIZE = 256;
 export const MAX_TILES = 24; // 1200x600 przy z16 to 15-24 kafelków; więcej = za duży obraz/zoom, nie pobieramy
 export const MAX_BYTES = 150 * 1024;
@@ -72,7 +72,7 @@ export function planTiles({ lat, lon, zoom, width, height }) {
 // ───────────────────────── cache ─────────────────────────
 export function defaultCacheDir() {
   if (process.env.MAPIMG_CACHE_DIR) return process.env.MAPIMG_CACHE_DIR;
-  return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'local-web-redesign', 'mapimg');
+  return path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'facelift-crew', 'mapimg');
 }
 
 // ───────────────────────── Nominatim ─────────────────────────
