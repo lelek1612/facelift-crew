@@ -7,15 +7,15 @@ This repo holds the agent roles, the orchestration rules and the deterministic t
 
 Agents are [Hermes](https://hermes-agent.nousresearch.com/docs) profiles that hand work over through a kanban board. Role descriptions are in [`agents/`](agents/) (in Polish).
 
-| Agent | Role |
+| Agent | Rola |
 |---|---|
-| Orchestrator | Outreach lead: creates the cards, reports to the owner |
-| Scout | Finds and pre-qualifies businesses |
-| Copywriter | Facts and copy from the business's own public site; runs the mail draft step |
-| Designer | UI/UX design of the demo page |
-| Reviewer | Design critique and QA |
-| Publisher | Publishes the demo |
-| Mailer | Sends the mail |
+| Orchestrator | Prowadzi outreach: tworzy karty zadań i raportuje właścicielowi |
+| Scout | Wyszukuje i wstępnie kwalifikuje firmy |
+| Copywriter | Zbiera fakty i pisze teksty na podstawie publicznej strony firmy; uruchamia szkic maila |
+| Designer | Projektuje UI/UX strony demo |
+| Reviewer | Krytyka projektu i QA |
+| Publisher | Publikuje demo |
+| Mailer | Wysyła maile |
 
 ## Chain
 
