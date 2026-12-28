@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { CATEGORIES, describeSelector, findFirms, checkUrl, shotUrl, launchBrowser, pool, normalizeUrl, hostOf, isDirectoryHost, dncMatch, ScoutError } from './lib.mjs';
 
-const USAGE = `scout find <kategoria> --near "<miejscowość>" [--radius 20000] [--limit 30] [--lat X --lon Y] [--no-cache]
-scout check <url|plik z URL-ami> [--mobile]
-scout shot <url> [<url> ...] [--out katalog]
-scout run <kategoria> --near "<miejscowość>" [--radius 20000] [--limit 60] [--no-mobile] [--out plik.json]
+const USAGE = `scout find <category> --near "<place>" [--radius 20000] [--limit 30] [--lat X --lon Y] [--no-cache]
+scout check <url|file with URLs> [--mobile]
+scout shot <url> [<url> ...] [--out dir]
+scout run <category> --near "<place>" [--radius 20000] [--limit 60] [--no-mobile] [--out file.json]
 scout find --list-categories`;
 
 const OPTS = {
@@ -21,7 +21,7 @@ const usageErr = (m) => { process.stderr.write(`${m}\n${USAGE}\n`); process.exit
 
 function intOpt(v, name, def) {
   if (v === undefined) return def;
-  const n = Number(v); if (!Number.isFinite(n) || n <= 0) usageErr(`--${name}: oczekiwano dodatniej liczby`);
+  const n = Number(v); if (!Number.isFinite(n) || n <= 0) usageErr(`--${name}: expected a positive number`);
   return Math.round(n);
 }
 function loadInputs(args) {
@@ -41,18 +41,18 @@ async function cmdFind(pos, v) {
     for (const [k, sel] of Object.entries(CATEGORIES)) line({ category: k, osm: sel.map(describeSelector) });
     return 0;
   }
-  if (!pos[0]) usageErr('podaj kategorię');
+  if (!pos[0]) usageErr('pass a category');
   const r = await findFirms({ category: pos[0], near: v.near, lat: v.lat, lon: v.lon, radius: intOpt(v.radius, 'radius', 20000), limit: intOpt(v.limit, 'limit', 30), cache: !v['no-cache'], log: info });
   for (const f of r.firms) line(compactFind(f));
-  info(`${r.category}: ${r.firms.length}/${r.total} firm w promieniu ${intOpt(v.radius, 'radius', 20000) / 1000} km od ${r.center.display.split(',')[0]} (mirror: ${r.mirror})`);
+  info(`${r.category}: ${r.firms.length}/${r.total} businesses within ${intOpt(v.radius, 'radius', 20000) / 1000} km of ${r.center.display.split(',')[0]} (mirror: ${r.mirror})`);
   return 0;
 }
 
 async function cmdCheck(pos, v) {
   const urls = loadInputs(pos);
-  if (!urls.length) usageErr('podaj URL albo plik z URL-ami');
+  if (!urls.length) usageErr('pass a URL or a file with URLs');
   let browserP = null;
-  const getBrowser = () => (browserP ??= launchBrowser()); // Chromium startuje dopiero przy --mobile albo gdy trafi się SPA
+  const getBrowser = () => (browserP ??= launchBrowser()); // Chromium starts only with --mobile or when an SPA turns up
   const browser = v.mobile ? await getBrowser() : null;
   try {
     const results = await pool(urls, intOpt(v.concurrency, 'concurrency', 4), (u) => checkUrl(u, { browser, getBrowser }));
@@ -61,21 +61,21 @@ async function cmdCheck(pos, v) {
   return 0;
 }
 
-// Pola wymagane w specyfikacji, bez pól roboczych.
+// Fields required by the specification, without working fields.
 function shortCheck(r) {
   const { outdated_reason, legacy_html, ...rest } = r;
   return rest;
 }
 
 async function cmdShot(pos, v) {
-  if (!pos.length) usageErr('podaj co najmniej jeden URL');
+  if (!pos.length) usageErr('pass at least one URL');
   const browser = await launchBrowser();
   try { for (const u of pos) line(await shotUrl(browser, u, v.out || './scout-shots')); } finally { await browser.close(); }
   return 0;
 }
 
 async function cmdRun(pos, v) {
-  if (!pos[0]) usageErr('podaj kategorię');
+  if (!pos[0]) usageErr('pass a category');
   const radius = intOpt(v.radius, 'radius', 20000);
   const r = await findFirms({ category: pos[0], near: v.near, lat: v.lat, lon: v.lon, radius, limit: intOpt(v.limit, 'limit', 60), cache: !v['no-cache'], log: info });
   const withSite = [], noSite = [];
@@ -127,10 +127,10 @@ async function main() {
     if (cmd === 'check') return await cmdCheck(pos, v);
     if (cmd === 'shot') return await cmdShot(pos, v);
     if (cmd === 'run') return await cmdRun(pos, v);
-    usageErr(`nieznana komenda "${cmd}"`);
+    usageErr(`unknown command "${cmd}"`);
   } catch (e) {
     if (e instanceof ScoutError) { process.stderr.write(JSON.stringify({ error: e.message }) + '\n'); return 2; }
-    process.stderr.write(JSON.stringify({ error: `błąd narzędzia: ${e.message}` }) + '\n'); return 2;
+    process.stderr.write(JSON.stringify({ error: `tool error: ${e.message}` }) + '\n'); return 2;
   }
 }
 process.exit(await main());

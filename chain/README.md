@@ -1,8 +1,8 @@
-# chain: łańcuch kart firmy na boardzie kanban (bez modelu)
+# chain: the card chain for a business on the kanban board (no model)
 
-1. Użycie: `chain/chain <slug> --name NAZWA --url URL [--branza --address --place --why --email --email-source --scope --hours --similar --after <id>] [--dry-run [--show-bodies]]`.
-2. Tworzy po kolei 8 kart, każda z `--parent` na poprzednią: Copywriter (fakty), Designer (demo), Reviewer (krytyka), Designer (poprawki), Reviewer (weryfikacja), Publisher (publikacja), Copywriter (draft maila), Mailer (wysyłka, `--initial-status blocked`).
-3. Subskrybuje wyłącznie kartę draftu i sprawdza w `kanban.db`, że dla firmy jest dokładnie jedna subskrypcja. Id czatu: env `CHAIN_CHAT_ID`.
-4. Kody wyjścia: 0 ok, 1 błąd tworzenia lub weryfikacji, 2 karty firmy już istnieją. Brak rollbacku przy błędzie w połowie.
-5. Skille Designer: domyślnie `hallmark` + `design-md` + `modern-web-guidance`; `--bez-hallmark` zamienia `hallmark` na `frontend-design`. Skille nie są częścią tego repo.
-6. Test: `python3 chain/test.py` (atrapa `hermes`, tymczasowa baza).
+1. Usage: `chain/chain <slug> --name NAME --url URL [--industry --address --place --why --email --email-source --scope --hours --similar --after <id>] [--dry-run [--show-bodies]]`.
+2. Creates 8 cards in order, each with `--parent` on the previous one: Copywriter (facts), Designer (demo), Reviewer (critique), Designer (fixes), Reviewer (verification), Publisher (publication), Copywriter (mail draft), Mailer (sending, `--initial-status blocked`).
+3. Subscribes only the draft card and checks in `kanban.db` that the business has exactly one subscription. Chat id: env `CHAIN_CHAT_ID`.
+4. Exit codes: 0 ok, 1 creation or verification error, 2 cards for the business already exist. No rollback on a failure halfway.
+5. Designer skills: by default `hallmark` + `design-md` + `modern-web-guidance`; `--no-hallmark` replaces `hallmark` with `frontend-design`. The skills are not part of this repo.
+6. Test: `python3 chain/test.py` (fake `hermes`, temporary database).

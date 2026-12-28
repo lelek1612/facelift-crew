@@ -1,7 +1,7 @@
-# feedback: raport po wysyłce (bez modelu, niczego nie wysyła)
+# feedback: report after sending (no model, sends nothing)
 
-1. `feedback/feedback [--update-status]`: wysłane, dostarczone, odbite, odpowiedzi, odwiedziny dem i dni do wygaśnięcia.
-2. Źródła (odczyt): sent-logi, `dostarczenie.tsv` (robi `delivery/`), skrzynki przez `himalaya`, `manifest.tsv`, log odwiedzin dem (czas, token, kod, skrócone IP, znacznik, `src`).
-3. Gdy źródła brak, raport pisze „BRAK DANYCH”, nie „0”. Ruch własny (env `FB_VPS_IP`, `FB_OWNER_IP`) i boty Telegrama są wykluczane.
-4. `--update-status` przepisuje wiersz firmy w `status.md` i robi commit tego pliku.
+1. `feedback/feedback [--update-status]`: sent, delivered, bounced, replies, demo visits and days to expiry.
+2. Sources (read-only): sent logs, `delivery.tsv` (made by `delivery/`), mailboxes through `himalaya`, `manifest.tsv`, demo visit log (time, token, code, truncated IP, marker, `src`).
+3. When a source is missing, the report says "NO DATA", not "0". Own traffic (env `FB_VPS_IP`, `FB_OWNER_IP`) and Telegram bots are excluded.
+4. `--update-status` rewrites the business's row in `status.md` and commits that file.
 5. Test: `python3 feedback/test.py`.

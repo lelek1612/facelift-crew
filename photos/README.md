@@ -1,31 +1,31 @@
 # tools/photos
 
-Pobieranie i skalowanie zdjęć ze strony firmy do dema. Bez modelu, deterministycznie, na `sharp` (lokalnie w `tools/photos/node_modules`, przy pierwszym uruchomieniu `npm ci`).
+Downloads and resizes photos from a business website for a demo. No model, deterministic, built on `sharp` (local, in `tools/photos/node_modules`, `npm ci` on first run).
 
 ## 1. fetch
 
-    tools/photos/photos fetch --facts ~/wiki-local-web/firmy/<slug>.md --out <katalog-notatek>/zdjecia/ [--max-edge 1920] [--quality 82]
+    tools/photos/photos fetch --facts ~/wiki-local-web/businesses/<slug>.md --out <notes-dir>/photos/ [--max-edge 1920] [--quality 82]
 
-- URL-e z sekcji „Materiały" pliku faktów; pozycje niezaczynające się od URL (np. „Wyłączone:") oraz URL-e z `logo`/`fotolia` są pomijane.
-- URL z sufiksem `-SZERxWYS` (np. `DAF-1600x900.jpg`): najpierw próba bez sufiksu (oryginał), potem z sufiksem (wtedy uwaga w tabeli).
-- Dozwolone domeny: z „Strona:" i z URL-i zdjęć w pliku; przekierowania na inne domeny są odrzucane.
-- Wynik: `orig/` (oryginały bez zmian, z EXIF i GPS: nie wkładać do dema), `demo/` (WebP jakość 82, dłuższy bok ≤ 1920, nigdy nie powiększa, EXIF obrócony i wycięty razem z GPS; JPEG, gdy WebP większy od oryginału), `manifest.json`, tabela na stdout.
-- Kolumna „uwaga": `oryginał < 1280 px: nie użyć na pełną szerokość`, `możliwie nieostre` (heurystyka: wariancja Laplasjanu, próg `BLUR_STDEV` w `photos.mjs`), `tylko wersja z sufiksem rozmiaru`.
-- Kod wyjścia 1, gdy któregoś zdjęcia nie udało się pobrać (reszta jest zapisana).
-- Skrypt nie ogląda zdjęć: czy są na nich osoby, sprawdza człowiek/Designer.
+- URLs from the "Materials" section (or Polish "Materiały") of the facts file; items not starting with a URL (e.g. "Excluded:") and URLs containing `logo`/`fotolia` are skipped.
+- URL with a `-WIDTHxHEIGHT` suffix (e.g. `DAF-1600x900.jpg`): first tried without the suffix (original), then with it (then a note appears in the table).
+- Allowed domains: from "Website:"/"Site:" (or "Strona:") and from the photo URLs in the file; redirects to other domains are rejected.
+- Result: `orig/` (originals unchanged, with EXIF and GPS: do not put them in the demo), `demo/` (WebP quality 82, long edge ≤ 1920, never upscales, EXIF rotation applied and EXIF removed together with GPS; JPEG when WebP is larger than the original), `manifest.json`, a table on stdout.
+- "note" column: `original < 1280 px: do not use at full width`, `possibly blurry` (heuristic: Laplacian variance, `BLUR_STDEV` threshold in `photos.mjs`), `only the size-suffixed version`.
+- Exit code 1 when some photo could not be downloaded (the rest are saved).
+- The script does not look at the photos: whether they show people is checked by a human/Designer.
 
 ## 2. comments
 
-    tools/photos/photos comments --manifest <notatki>/zdjecia/manifest.json --pick daf,img-6212 --to <demo>/img/
+    tools/photos/photos comments --manifest <notes>/photos/manifest.json --pick daf,img-6212 --to <demo>/img/
 
-Kopiuje wybrane pliki z `demo/` do `--to` i wypisuje `<!-- FOTO-ZE-STRONY-FIRMY: url-oryginału -->` plus `<img ... width height>` do wklejenia.
+Copies the chosen files from `demo/` to `--to` and prints `<!-- PHOTO-FROM-BUSINESS-SITE: original-url -->` plus `<img ... width height>` to paste.
 
 ## 3. budget
 
     tools/photos/photos budget --dir <demo>/img --limit-mb 4
 
-Gdy suma > limit, kolejno: jakość 78 → 74 → 70, potem dłuższy bok 1800 → 1700 → 1600 (jakość 70). Nigdy poniżej 1280 px szerokości dla plików, które już tyle mają. Każdy krok liczony od wczytanych plików, zapis tylko gdy limit się zmieści (bez zmian plików przy porażce). Zmienione pliki wypisuje z nowym `width`/`height`: popraw atrybuty w HTML po `budget`. Gdy limit nadal przekroczony: kod 1 i lista największych plików (człowiek decyduje, które pominąć). Twardy limit hostingu: 10 MB.
+When the total > limit, in turn: quality 78 → 74 → 70, then long edge 1800 → 1700 → 1600 (quality 70). Never below 1280 px width for files that already have it. Every step is computed from the loaded files; files are written only when the limit is met (no file changes on failure). Changed files are printed with their new `width`/`height`: fix the attributes in the HTML after `budget`. When the limit is still exceeded: code 1 and a list of the largest files (a human decides which to drop). Hard hosting limit: 10 MB.
 
-## Testy
+## Tests
 
-    cd tools/photos && npm test   # offline, lokalny serwer testowy
+    cd tools/photos && npm test   # offline, local test server

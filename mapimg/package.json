@@ -2,7 +2,7 @@
   "name": "local-web-mapimg",
   "version": "1.0.0",
   "private": true,
-  "description": "Statyczna mapa OSM z pinezką do dem (<img> zamiast iframe/Leaflet), bez modelu",
+  "description": "Static OSM map with a pin for demos (<img> instead of iframe/Leaflet), no model",
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": { "test": "node --test test/mapimg.test.mjs" }

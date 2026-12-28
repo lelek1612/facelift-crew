@@ -1,5 +1,5 @@
-// Kod wykonywany W STRONIE (page.evaluate). Funkcja musi być samowystarczalna:
-// Playwright serializuje jej źródło, więc nie może używać niczego spoza własnego ciała.
+// Code executed IN THE PAGE (page.evaluate). The function must be self-contained:
+// Playwright serialises its source, so it must not use anything outside its own body.
 export function probe(opts) {
   const out = {};
   const de = document.documentElement;
@@ -14,9 +14,9 @@ export function probe(opts) {
     try { return el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: false }); } catch (e) { return true; }
   };
 
-  // 1) poziomy scroll i elementy wystające poza viewport
+  // 1) horizontal scroll and elements protruding beyond the viewport
   out.scroll = { scrollWidth: de.scrollWidth, clientWidth: vw, innerWidth: innerWidth, bodyScrollWidth: document.body ? document.body.scrollWidth : 0 };
-  // Przycinanie przez html/body (overflow-x:hidden) NIE usprawiedliwia wystawania: to ukryty błąd układu.
+  // Clipping by html/body (overflow-x:hidden) does NOT excuse protrusion: it is a hidden layout bug.
   const clippedByAncestor = (el) => {
     for (let p = el.parentElement; p && p !== document.body && p !== de; p = p.parentElement) {
       if (getComputedStyle(p).overflowX !== 'visible') return true;
@@ -36,7 +36,7 @@ export function probe(opts) {
   out.protruding = protruding.slice(0, 10);
   out.protrudingTotal = protruding.length;
 
-  // 2) cele dotykowe
+  // 2) touch targets
   if (opts.targets) {
     const sel = 'a[href], button, input:not([type=hidden]), select, textarea, [role=button]';
     const all = [];
@@ -56,7 +56,7 @@ export function probe(opts) {
     };
   }
 
-  // 3) kontrast i 9) widoczność stopki pokazowej
+  // 3) contrast and 9) visibility of the demo footer
   if (opts.contrast) {
     const cv = document.createElement('canvas');
     cv.width = cv.height = 1;
@@ -70,7 +70,7 @@ export function probe(opts) {
         const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
         res = { r: p[0], g: p[1], b: p[2], a: p[3] === undefined ? 1 : p[3] };
       } else {
-        // formaty nowoczesne (color(), lab(), oklch()): normalizacja przez canvas
+        // modern formats (color(), lab(), oklch()): normalise via canvas
         cx.clearRect(0, 0, 1, 1);
         cx.fillStyle = '#000';
         cx.fillStyle = s;
@@ -130,7 +130,7 @@ export function probe(opts) {
       const rendered = vis && r.width > 1 && r.height > 1;
       if (inNotice) { notice.textNodes++; if (!rendered) notice.hidden++; }
       if (!rendered) continue;
-      if (el.closest('[disabled]')) continue; // WCAG: elementy nieaktywne są wyłączone z wymogu
+      if (el.closest('[disabled]')) continue; // WCAG: inactive elements are exempt from the requirement
       if (seen.has(el)) continue;
       seen.add(el);
 
@@ -170,7 +170,7 @@ export function probe(opts) {
     out.notice = notice;
   }
 
-  // 4), 6) linki i meta (raz na stronę)
+  // 4), 6) links and meta (once per page)
   if (opts.full) {
     const q = (s) => document.querySelector(s);
     out.meta = {
@@ -186,9 +186,9 @@ export function probe(opts) {
       icons: [...document.querySelectorAll('link[rel~=icon]')].map((l) => l.href),
     };
     const hasId = (frag) => {
-      if (frag === '' || frag.toLowerCase() === 'top') return true; // spec HTML: #top przewija na górę
+      if (frag === '' || frag.toLowerCase() === 'top') return true; // HTML spec: #top scrolls to the top
       let f = frag;
-      try { f = decodeURIComponent(frag); } catch (e) { /* zostaje surowe */ }
+      try { f = decodeURIComponent(frag); } catch (e) { /* keep raw */ }
       return !!(document.getElementById(f) || document.getElementsByName(f).length);
     };
     out.links = [...document.querySelectorAll('a[href]')].map((a) => {
@@ -209,7 +209,7 @@ export function probe(opts) {
   return out;
 }
 
-// Przewija stronę do końca (lazy-loading obrazów), potem wraca na górę.
+// Scrolls the page to the end (lazy-loaded images), then returns to the top.
 export async function scrollThrough() {
   const step = Math.max(200, innerHeight - 100);
   for (let y = 0; y < document.documentElement.scrollHeight; y += step) {

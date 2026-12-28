@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""tools/seo-check: punkty 7-19 z wiki-local-web/seo-checklista.md (+ kilka pokrewnych) bez modelu.
-Użycie: seo-check <katalog> [--staging <katalog>] [--url https://...]
-Kod wyjścia: 0 = brak FAIL, 1 = są FAIL, 2 = błąd użycia."""
+"""tools/seo-check: checks 7-19 from wiki-local-web/seo-checklist.md (+ a few related ones) without a model.
+Usage: seo-check <dir> [--staging <dir>] [--url https://...]
+Exit code: 0 = no FAIL, 1 = FAILs present, 2 = usage error."""
 import json, os, re, struct, subprocess, sys
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, unquote
 
 APEX = "https://example.com/"
 HOST = "example.com"
-CURL = os.environ.get("SEO_CHECK_CURL", "curl")  # podmienialne w testach
+CURL = os.environ.get("SEO_CHECK_CURL", "curl")  # replaceable in tests
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$")
 VOID_SKIP = {"script", "style"}
 
@@ -64,7 +64,7 @@ def load_pages(root):
 
 
 def image_size(path):
-    """(format, w, h) dla PNG/JPEG, inaczej None."""
+    """(format, w, h) for PNG/JPEG, otherwise None."""
     with open(path, "rb") as f:
         b = f.read()
     if b[:8] == b"\x89PNG\r\n\x1a\n":
@@ -81,7 +81,7 @@ def image_size(path):
 
 
 def local_path(root, page, url):
-    """URL/ścieżka -> plik w katalogu strony albo None, gdy zewnętrzny."""
+    """URL/path -> file in the site directory, or None if external."""
     u = urlsplit(url)
     if u.scheme or u.netloc:
         if (u.scheme, u.netloc) != ("https", HOST): return None
@@ -93,11 +93,11 @@ def local_path(root, page, url):
     return p
 
 
-R = []  # (id, nazwa, status, szczegóły)
+R = []  # (id, name, status, details)
 
 
 def add(pid, name, items, info=False):
-    """items = lista komunikatów o błędach; pusta = PASS."""
+    """items = list of error messages; empty = PASS."""
     R.append((pid, name, ("INFO" if info else "FAIL") if items else "PASS", items))
 
 
@@ -116,62 +116,62 @@ def check_head(pages, root):
     seen = {}
     def title(p):
         t = p.title
-        if not t: return [(0, "brak <title>")]
-        errs = [(0, f"title {len(t)} znaków (max 60)")] if len(t) > 60 else []
-        if t in seen: errs.append((0, f"title taki sam jak w {seen[t]}"))
+        if not t: return [(0, "missing <title>")]
+        errs = [(0, f"title {len(t)} characters (max 60)")] if len(t) > 60 else []
+        if t in seen: errs.append((0, f"title same as in {seen[t]}"))
         seen.setdefault(t, p.name)
         return errs
-    add("7", "title ≤60 i unikalny", per_page(pages, title))
+    add("7", "title ≤60 and unique", per_page(pages, title))
 
     def desc(p):
         c, ln = p.meta("description")
-        if c is None: return [(0, "brak meta description")]
-        return [(ln, f"description {len(c)} znaków (120-155)")] if not 120 <= len(c.strip()) <= 155 else []
+        if c is None: return [(0, "missing meta description")]
+        return [(ln, f"description {len(c)} characters (120-155)")] if not 120 <= len(c.strip()) <= 155 else []
     add("8", "meta description 120-155", per_page(pages, desc))
 
     def h1(p):
         n = sum(1 for l, _ in p.heads if l == 1)
-        return [(0, f"h1: {n} (ma być 1)")] if n != 1 else []
-    add("2a", "dokładnie jeden h1", per_page(pages, h1))
+        return [(0, f"h1: {n} (should be 1)")] if n != 1 else []
+    add("2a", "exactly one h1", per_page(pages, h1))
 
     def hier(p):
         prev, errs = 0, []
         for l, ln in p.heads:
-            if l > prev + 1: errs.append((ln, f"h{l} po h{prev}" if prev else f"h{l} bez h1 przed"))
+            if l > prev + 1: errs.append((ln, f"h{l} after h{prev}" if prev else f"h{l} without a preceding h1"))
             prev = l
         return errs
-    add("2b", "hierarchia nagłówków bez przeskoków", per_page(pages, hier))
+    add("2b", "heading hierarchy without gaps", per_page(pages, hier))
 
     def canon(p):
         hs = [(a["href"], ln) for a, ln in p.links if a.get("rel") == "canonical"]
-        if not hs: return [(0, "brak canonical")]
+        if not hs: return [(0, "missing canonical")]
         h, ln = hs[0]
         u = urlsplit(h)
         if p.name == "index.html": ok = h == APEX
         else: ok = (u.scheme, u.netloc) == ("https", HOST) and not u.query and not u.fragment
-        return [] if ok else [(ln, f"canonical „{h}” (apex https://example.com/, bez parametrów)")]
+        return [] if ok else [(ln, f"canonical “{h}” (apex https://example.com/, no parameters)")]
     add("9", "canonical = apex", per_page(pages, canon))
 
     def tech(p):
-        e = [] if p.lang == "pl" else [(0, f"lang={p.lang!r} (ma być pl)")]
-        if p.meta("viewport")[0] is None: e.append((0, "brak meta viewport"))
-        if not any("charset" in a for a, _ in p.metas): e.append((0, "brak meta charset"))
+        e = [] if p.lang == "pl" else [(0, f"lang={p.lang!r} (should be pl)")]
+        if p.meta("viewport")[0] is None: e.append((0, "missing meta viewport"))
+        if not any("charset" in a for a, _ in p.metas): e.append((0, "missing meta charset"))
         return e
     add("10", "lang=pl, viewport, charset", per_page(pages, tech))
     miss = [p.name for p in pages if p.meta("theme-color")[0] is None]
-    if miss: info("10b", "theme-color", [f"{n} bez theme-color" for n in miss])
+    if miss: info("10b", "theme-color", [f"{n} without theme-color" for n in miss])
 
     def og(p):
         e = []
         for k in ("type", "url", "site_name", "locale", "title", "description", "image"):
-            if not p.meta("og:" + k)[0]: e.append((0, f"brak og:{k}"))
-        if not p.meta("twitter:card")[0]: e.append((0, "brak twitter:card"))
+            if not p.meta("og:" + k)[0]: e.append((0, f"missing og:{k}"))
+        if not p.meta("twitter:card")[0]: e.append((0, "missing twitter:card"))
         img, ln = p.meta("og:image")
         if img:
             path = local_path(root, p, img)
-            if path is None or not os.path.isfile(path): e.append((ln, f"og:image „{img}”: plik nie istnieje"))
-            elif not (s := image_size(path)): e.append((ln, f"og:image „{img}”: nie PNG/JPG"))
-            elif s[1:] != (1200, 630): e.append((ln, f"og:image {s[1]}x{s[2]} (ma być 1200x630)"))
+            if path is None or not os.path.isfile(path): e.append((ln, f"og:image “{img}”: file does not exist"))
+            elif not (s := image_size(path)): e.append((ln, f"og:image “{img}”: not PNG/JPG"))
+            elif s[1:] != (1200, 630): e.append((ln, f"og:image {s[1]}x{s[2]} (should be 1200x630)"))
         return e
     add("11", "og:* + twitter:card, og:image 1200x630", per_page(pages, og))
 
@@ -180,12 +180,12 @@ def check_head(pages, root):
         for label, test in (("favicon", lambda r: "icon" in r.split() and "apple-touch-icon" not in r.split()),
                             ("apple-touch-icon", lambda r: "apple-touch-icon" in r.split())):
             hs = [a["href"] for a, _ in p.links if test(a.get("rel", ""))]
-            if not hs: e.append((0, f"brak link {label}"))
+            if not hs: e.append((0, f"missing {label} link"))
             for h in hs:
                 f = local_path(root, p, h)
-                if f is None or not os.path.isfile(f): e.append((0, f"{label} „{h}”: plik nie istnieje"))
+                if f is None or not os.path.isfile(f): e.append((0, f"{label} “{h}”: file does not exist"))
         return e
-    add("12", "favicon i apple-touch-icon istnieją", per_page(pages, icons))
+    add("12", "favicon and apple-touch-icon exist", per_page(pages, icons))
 
 
 def walk_types(o, out, agg):
@@ -204,18 +204,18 @@ def check_jsonld(pages):
         for a, body, ln in p.scripts:
             if a.get("type") != "application/ld+json": continue
             try: walk_types(json.loads(body), types, agg)
-            except (ValueError, TypeError) as ex: bad.append(f"{p.name}:{ln} JSON-LD nie parsuje się ({ex})")
+            except (ValueError, TypeError) as ex: bad.append(f"{p.name}:{ln} JSON-LD does not parse ({ex})")
             if "aggregateRating" in body and not agg: agg.append(1)
-    add("14", "JSON-LD parsuje się (json.loads)", bad)
-    e = [f"brak typu {t}" for t in ("WebSite", "Organization") if t not in types]
-    if agg: e.append("jest aggregateRating (zakazane)")
-    add("13", "JSON-LD: WebSite, Organization, bez aggregateRating", e)
+    add("14", "JSON-LD parses (json.loads)", bad)
+    e = [f"missing type {t}" for t in ("WebSite", "Organization") if t not in types]
+    if agg: e.append("aggregateRating present (forbidden)")
+    add("13", "JSON-LD: WebSite, Organization, no aggregateRating", e)
 
 
 def check_staging(staging, explicit, canonicals):
     def missing(pid, name, fname):
-        if explicit: add(pid, name, [f"brak {fname} w {staging}"])
-        else: info(pid, name, [f"pominięto: brak {fname} (podaj --staging)"])
+        if explicit: add(pid, name, [f"{fname} missing in {staging}"])
+        else: info(pid, name, [f"skipped: no {fname} (pass --staging)"])
     def need(fname, pid, name, fn):
         path = os.path.join(staging, fname)
         if not os.path.isfile(path):
@@ -224,44 +224,44 @@ def check_staging(staging, explicit, canonicals):
         with open(path, encoding="utf-8") as f: add(pid, name, fn(f.read()))
     def robots(s):
         urls = re.findall(r"^\s*Sitemap:\s*(\S+)", s, re.I | re.M)
-        if not urls: return ["brak linii Sitemap:"]
-        return [f"Sitemap „{u}” nie jest pełnym URL-em https" for u in urls if not re.match(r"https://[^/\s]+/\S+", u)]
+        if not urls: return ["no Sitemap: line"]
+        return [f"Sitemap “{u}” is not a full https URL" for u in urls if not re.match(r"https://[^/\s]+/\S+", u)]
     def sitemap(s):
         locs = re.findall(r"<loc>\s*([^<]*?)\s*</loc>", s)
-        if not locs: return ["brak <loc>"]
-        e = [f"loc „{l}” ≠ canonical ({', '.join(sorted(canonicals)) or 'brak'})" for l in locs if l not in canonicals]
+        if not locs: return ["no <loc>"]
+        e = [f"loc “{l}” ≠ canonical ({', '.join(sorted(canonicals)) or 'none'})" for l in locs if l not in canonicals]
         mods = re.findall(r"<lastmod>\s*([^<]*?)\s*</lastmod>", s)
-        if len(mods) < len(locs): e.append("url bez lastmod")
-        return e + [f"lastmod „{m}” nie jest ISO" for m in mods if not ISO.match(m)]
-    need("robots.txt", "15", "robots.txt z pełnym Sitemap:", robots)
+        if len(mods) < len(locs): e.append("url without lastmod")
+        return e + [f"lastmod “{m}” is not ISO" for m in mods if not ISO.match(m)]
+    need("robots.txt", "15", "robots.txt with a full Sitemap:", robots)
     need("sitemap.xml", "16", "sitemap.xml: loc = canonical, lastmod ISO", sitemap)
     p404 = os.path.join(staging, "404.html")
     if not os.path.isfile(p404):
         missing("17", "404.html", "404.html")
     else:
         with open(p404, encoding="utf-8") as f: s = f.read()
-        e = [] if re.search(r'href=["\'](/|index\.html|https://example\.com/?)["\']', s) else ["404.html bez linku do strony głównej"]
-        add("17", "404.html istnieje, link do strony głównej", e)
-        if re.search(r"noindex", s, re.I): info("17b", "404.html zawiera noindex", ["to normalne dla 404; sprawdź, że nie ma go na stronach z sitemapy"])
+        e = [] if re.search(r'href=["\'](/|index\.html|https://example\.com/?)["\']', s) else ["404.html has no link to the home page"]
+        add("17", "404.html exists and links to the home page", e)
+        if re.search(r"noindex", s, re.I): info("17b", "404.html contains noindex", ["normal for a 404; check that pages in the sitemap do not have it"])
 
 
 def check_external(pages, root):
     def ext(p):
         e = []
         for a, _, ln in p.scripts:
-            if re.match(r"(https?:)?//", a.get("src", "")): e.append((ln, f"zewnętrzny skrypt {a['src']}"))
+            if re.match(r"(https?:)?//", a.get("src", "")): e.append((ln, f"external script {a['src']}"))
         for a, ln in p.links:
             if a.get("rel") in ("stylesheet", "preload", "preconnect", "dns-prefetch", "prefetch") and re.match(r"(https?:)?//", a.get("href", "")):
-                e.append((ln, f"zewnętrzny zasób {a['href']}"))
+                e.append((ln, f"external resource {a['href']}"))
             elif a.get("rel") == "stylesheet" and (f := local_path(root, p, a.get("href", ""))) and os.path.isfile(f):
                 css = open(f, encoding="utf-8", errors="replace").read()
-                if re.search(r"@import|url\(\s*['\"]?(https?:)?//", css): e.append((0, f"{a['href']}: zewnętrzny @import/url()"))
+                if re.search(r"@import|url\(\s*['\"]?(https?:)?//", css): e.append((0, f"{a['href']}: external @import/url()"))
         return e
-    add("23", "brak zewnętrznych skryptów i fontów", per_page(pages, ext))
+    add("23", "no external scripts or fonts", per_page(pages, ext))
 
     def imgs(p):
-        return [(ln, f"<img src=\"{a.get('src', '')}\" bez {k}") for a, ln in p.imgs for k in ("alt", "width", "height") if k not in a]
-    add("22", "obrazy mają alt/width/height", per_page(pages, imgs))
+        return [(ln, f"<img src=\"{a.get('src', '')}\" without {k}") for a, ln in p.imgs for k in ("alt", "width", "height") if k not in a]
+    add("22", "images have alt/width/height", per_page(pages, imgs))
 
     byname = {p.name: p for p in pages}
     def links(p):
@@ -270,12 +270,12 @@ def check_external(pages, root):
             u = urlsplit(h)
             if u.scheme or u.netloc or h.startswith("//") or h == "": continue
             path = os.path.normpath(os.path.join(root, p.name)) if not u.path else local_path(root, p, h)
-            if not os.path.isfile(path): e.append((ln, f"martwy link {h}")); continue
+            if not os.path.isfile(path): e.append((ln, f"dead link {h}")); continue
             if u.fragment and u.fragment != "top":
                 t = byname.get(os.path.relpath(path, root))
-                if t is None or u.fragment not in t.ids: e.append((ln, f"martwa kotwica {h}"))
+                if t is None or u.fragment not in t.ids: e.append((ln, f"dead anchor {h}"))
         return e
-    add("5", "linki wewnętrzne nie są martwe", per_page(pages, links))
+    add("5", "no dead internal links", per_page(pages, links))
 
 
 def curl(args):
@@ -286,22 +286,22 @@ def curl(args):
 def check_url(url):
     host = urlsplit(url).netloc
     if not host:
-        return info("18", "przekierowania", ["nieprawidłowy --url"])
+        return info("18", "redirects", ["invalid --url"])
     def hop(u):
         o = curl(["-o", "/dev/null", "-w", "%{http_code} %{redirect_url}", u]).split(" ", 1) + [""]
         return o[0], o[1].strip()
     e = []
     for src in (f"http://{HOST}/", f"http://www.{HOST}/", f"https://www.{HOST}/"):
         code, to = hop(src)
-        if code != "301" or to != APEX: e.append(f"{src} -> {code} {to or '-'} (oczekiwane 301 {APEX}, bez łańcucha)")
-    add("18", "http→https i www→apex 301 bez łańcuchów", e)
+        if code != "301" or to != APEX: e.append(f"{src} -> {code} {to or '-'} (expected 301 {APEX}, no chain)")
+    add("18", "http→https and www→apex 301 without chains", e)
     h = curl(["-I", "-H", "Accept-Encoding: gzip", url]).lower()
     e = []
-    if not re.search(r"^content-encoding:\s*(gzip|br)", h, re.M): e.append("brak gzip/brotli")
-    if "x-content-type-options: nosniff" not in h: e.append("brak X-Content-Type-Options: nosniff")
-    if not re.search(r"^cache-control:", h, re.M): e.append("brak Cache-Control")
-    add("19", "nagłówki: kompresja, nosniff, cache", e)
-    if "x-robots-tag" in h: info("19b", "X-Robots-Tag obecny", ["zamierzone do publikacji (pkt 20)"])
+    if not re.search(r"^content-encoding:\s*(gzip|br)", h, re.M): e.append("no gzip/brotli")
+    if "x-content-type-options: nosniff" not in h: e.append("missing X-Content-Type-Options: nosniff")
+    if not re.search(r"^cache-control:", h, re.M): e.append("missing Cache-Control")
+    add("19", "headers: compression, nosniff, cache", e)
+    if "x-robots-tag" in h: info("19b", "X-Robots-Tag present", ["intentional until publication (check 20)"])
 
 
 def main(argv):
@@ -315,7 +315,7 @@ def main(argv):
     if not root or not os.path.isdir(root) or (staging and not os.path.isdir(staging)) or (url is not None and not url.startswith("https://")):
         return usage()
     pages = load_pages(root)
-    if not pages: print("seo-check: brak plików .html w " + root, file=sys.stderr); return 2
+    if not pages: print("seo-check: no .html files in " + root, file=sys.stderr); return 2
     check_head(pages, root)
     check_jsonld(pages)
     canon = {a["href"] for p in pages for a, _ in p.links if a.get("rel") == "canonical"}
@@ -323,20 +323,20 @@ def main(argv):
     check_external(pages, root)
     if url: check_url(url)
     else:
-        for pid, n in (("18", "przekierowania"), ("19", "nagłówki serwera")): info(pid, n, ["pominięto: brak --url"])
+        for pid, n in (("18", "redirects"), ("19", "server headers")): info(pid, n, ["skipped: no --url"])
     key = lambda r: (int(re.match(r"\d+", r[0]).group()), r[0])
     cnt = {"PASS": 0, "FAIL": 0, "INFO": 0}
     for pid, name, st, items in sorted(R, key=key):
         cnt[st] += 1
         print(f"[{st}] {pid}. {name}")
         for m in items[:5]: print(f"  - {m}")
-        if len(items) > 5: print(f"  - … i {len(items) - 5} więcej")
-    print(f"WYNIK: {'FAIL' if cnt['FAIL'] else 'PASS'} (PASS {cnt['PASS']}, FAIL {cnt['FAIL']}, INFO {cnt['INFO']}; stron: {len(pages)})")
+        if len(items) > 5: print(f"  - … and {len(items) - 5} more")
+    print(f"RESULT: {'FAIL' if cnt['FAIL'] else 'PASS'} (PASS {cnt['PASS']}, FAIL {cnt['FAIL']}, INFO {cnt['INFO']}; pages: {len(pages)})")
     return 1 if cnt["FAIL"] else 0
 
 
 def usage():
-    print("użycie: seo-check <katalog> [--staging <katalog>] [--url https://...]", file=sys.stderr)
+    print("usage: seo-check <dir> [--staging <dir>] [--url https://...]", file=sys.stderr)
     return 2
 
 

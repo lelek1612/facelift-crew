@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""feedback [--update-status]: raport po wysyłce (bez modelu, nic nie wysyła). Źródła: sent-log Mailer, firmy/dostarczenie.tsv,
-skrzynka legacy (himalaya, odczyt), manifest.tsv. --update-status przepisuje wiersz firmy w wiki status.md i commituje w wiki.
-Kod 0 = raport wypisany (także gdy skrzynka nieczytelna: wtedy to widać w raporcie)."""
+"""feedback [--update-status]: report after sending (no model, sends nothing). Sources: Mailer's sent log, businesses/delivery.tsv,
+the legacy mailbox (himalaya, read-only), manifest.tsv. --update-status rewrites the business's row in the wiki status.md and commits in the wiki.
+Exit code 0 = report printed (also when the mailbox is unreadable: the report then shows it)."""
 import os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import fblib as F
@@ -17,60 +17,60 @@ data = {}
 for slug, f in sorted(firms.items()):
     ms = sorted(f["mails"], key=lambda m: m["ts"])
     deliv = {m["deliv"] for m in ms}
-    state = "dostarczony" if "dostarczony" in deliv else "odbity" if deliv == {"odbity"} else "nieznane"
+    state = "delivered" if "delivered" in deliv else "bounced" if deliv == {"bounced"} else "unknown"
     mf = F.manifest(slug)
     v = vis[0].get(mf[0], []) if vis and mf else []
     data[slug] = dict(ms=ms, state=state, replies=F.replied(ms, senders), last=ms[-1], exp=mf[1] if mf else None, visits=v)
 
 n = lambda st: sum(d["state"] == st for d in data.values())
-print(f"Wysłane: firm {len(data)}, maili {sum(len(d['ms']) for d in data.values())}, testowe {len(test)}")
-print(f"Dostarczone: {n('dostarczony')}  Odbite: {n('odbity')}  Nieznane (starsze niż okno logu Postfixa): {n('nieznane')}  (firmy)")
-print("Odpowiedzi: " + (f"BRAK DANYCH, skrzynka nieczytelna: {inbox_err}" if inbox_err else f"{sum(bool(d['replies']) for d in data.values())} firm"))
-print("Odwiedziny dema: " + (f"{sum(len(d['visits']) for d in data.values())}" if vis else "BRAK DANYCH, log odwiedzin nie istnieje albo jest pusty"))
+print(f"Sent: businesses {len(data)}, mails {sum(len(d['ms']) for d in data.values())}, test {len(test)}")
+print(f"Delivered: {n('delivered')}  Bounced: {n('bounced')}  Unknown (older than the Postfix log window): {n('unknown')}  (businesses)")
+print("Replies: " + (f"NO DATA, mailbox unreadable: {inbox_err}" if inbox_err else f"{sum(bool(d['replies']) for d in data.values())} businesses"))
+print("Demo visits: " + (f"{sum(len(d['visits']) for d in data.values())}" if vis else "NO DATA, the visit log does not exist or is empty"))
 if vis:
-    print(f"wykluczono: VPS {vis[1]['vps']}, Telegram {vis[1]['telegram']}, właściciel {vis[1]['owner']}")
+    print(f"excluded: VPS {vis[1]['vps']}, Telegram {vis[1]['telegram']}, owner {vis[1]['owner']}")
     src = sorted(vis[2].items(), key=lambda kv: (-kv[1], kv[0]))
-    print("Źródła: " + (", ".join(f"{'bez src' if k == '-' else k} {n}" for k, n in src) or "brak odwiedzin"))
-print("\nWarianty A/B (miara: odsetek firm z >= 1 wejściem z src własnego wariantu, po wykluczeniach):")
-ab = {"a": [0, 0], "b": [0, 0]}  # [firm wysłanych, firm z wejściem]
+    print("Sources: " + (", ".join(f"{'no src' if k == '-' else k} {n}" for k, n in src) or "no visits"))
+print("\nA/B variants (measure: share of businesses with >= 1 visit with their own variant's src, after exclusions):")
+ab = {"a": [0, 0], "b": [0, 0]}  # [businesses sent to, businesses with a visit]
 for slug, d in data.items():
     w, mf = F.variant(slug), F.manifest(slug)
     if w:
         ab[w][0] += 1
         ab[w][1] += bool(vis and mf and w in vis[3].get(mf[0], ()))
 for w, (sent, hit) in ab.items():
-    print(f"  {w.upper()}: wysłanych firm {sent}, z wejściem {'BRAK DANYCH' if not vis else hit}, odsetek {f'{100 * hit / sent:.0f}%' if vis and sent else '-'}")
-print(f"  Info: firm z akapitem o naprawie https w mailu (w obu wariantach, nie rozróżnia wariantów): {sum(F.cert_oferta(s) for s in data)}")
-if min(v[0] for v in ab.values()) < 100: print("  Uwaga: próba za mała na wniosek (poniżej 100 firm w którymś wariancie).")
+    print(f"  {w.upper()}: businesses sent to {sent}, with a visit {'NO DATA' if not vis else hit}, share {f'{100 * hit / sent:.0f}%' if vis and sent else '-'}")
+print(f"  Info: businesses with the https fix paragraph in the mail (in both variants, does not distinguish them): {sum(F.cert_offer(s) for s in data)}")
+if min(v[0] for v in ab.values()) < 100: print("  Note: sample too small to conclude (fewer than 100 businesses in one of the variants).")
 print()
 for slug, d in data.items():
-    exp = f"wygasa {d['exp']} ({(d['exp'] - now).days} dni)" if d["exp"] else "brak dema w manifest.tsv"
-    rep = "ODPOWIEDŹ" if d["replies"] else ("odp: ?" if inbox_err else "odp: brak")
+    exp = f"expires {d['exp']} ({(d['exp'] - now).days} days)" if d["exp"] else "no demo in manifest.tsv"
+    rep = "REPLIED" if d["replies"] else ("reply: ?" if inbox_err else "reply: none")
     v = d["visits"]
-    vtxt = "odwiedzin: BRAK DANYCH" if not vis else f"odwiedzin: {len(v)}" + (f" ({v[0][:10]} .. {v[-1][:10]})" if v else "")
-    print(f"{slug:26} {d['last']['ts'][:10]}  {d['state']:12} {rep:10} {exp}  {vtxt}")
+    vtxt = "visits: NO DATA" if not vis else f"visits: {len(v)}" + (f" ({v[0][:10]} .. {v[-1][:10]})" if v else "")
+    print(f"{slug:26} {d['last']['ts'][:10]}  {d['state']:12} {rep:11} {exp}  {vtxt}")
 
 if "--update-status" in sys.argv:
     path = f"{F.WIKI}/status.md"
     lines = open(path, encoding="utf-8").read().split("\n")
-    closed = ("zamknięta", "odrzucona", "nie_kontaktować", "klient_zgoda", "produkcja", "wdrożone")
+    closed = ("closed", "rejected", "do_not_contact", "client_ok", "production", "deployed")
     changed = []
     for slug, d in data.items():
-        if d["state"] == "nieznane" and not d["replies"]: continue  # nie nadpisujemy ręcznej wiedzy z wiki czymś słabszym
+        if d["state"] == "unknown" and not d["replies"]: continue  # do not overwrite hand-entered wiki knowledge with something weaker
         for i, l in enumerate(lines):
             c = [x.strip() for x in l.strip().strip("|").split("|")]
             if not l.startswith("|") or len(c) != 5 or not c[0].endswith(f"({slug})") or c[1].startswith(closed):
                 continue
             date, to = d["last"]["ts"][:10], d["last"]["to"]
-            if d["replies"]: st = f"odpowiedź (mail {date} na {to}); do decyzji właściciela"
+            if d["replies"]: st = f"reply (mail {date} to {to}); owner to decide"
             else:
-                how = {"dostarczony": "dostarczony", "odbity": "ODBITY (550), potrzebny inny adres", "nieznane": "dostarczenie nieznane"}[d["state"]]
-                st = f"wysłany ({date}, {to}), {how}" + (f"; demo wygasa {d['exp']}" if d["exp"] else "") + ("" if d["state"] == "odbity" else "; czeka na odpowiedź")
+                how = {"delivered": "delivered", "bounced": "BOUNCED (550), another address needed", "unknown": "delivery unknown"}[d["state"]]
+                st = f"sent ({date}, {to}), {how}" + (f"; demo expires {d['exp']}" if d["exp"] else "") + ("" if d["state"] == "bounced" else "; awaiting reply")
             c[1], c[4] = st, date
             new = "| " + " | ".join(c) + " |"
             if new != l: lines[i] = new; changed.append((slug, i + 1))
     if changed:
         open(path, "w", encoding="utf-8").write("\n".join(lines))
-        r = subprocess.run(["git", "-C", F.WIKI, "commit", "-m", f"status: feedback {now} ({len(changed)} wierszy)", "--", "status.md"], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", F.WIKI, "commit", "-m", f"status: feedback {now} ({len(changed)} rows)", "--", "status.md"], capture_output=True, text=True)
         if r.returncode: print("COMMIT FAIL:", r.stdout[-200:], r.stderr[-200:]); sys.exit(1)
-    print(f"\nstatus.md: zmieniono {len(changed)} wierszy: " + ", ".join(f"{s}@{n}" for s, n in changed))
+    print(f"\nstatus.md: changed {len(changed)} rows: " + ", ".join(f"{s}@{n}" for s, n in changed))

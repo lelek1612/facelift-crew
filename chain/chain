@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""chain <slug> --name NAZWA --url URL [opcje]: tworzy cały łańcuch kart firmy na boardzie facelift-crew (bez modelu).
-Briefy to zaakceptowane wersje z wcześniejszych kart (chain-briefs.md, sekcja "Auto chain"); zmieniają się tylko slug, nazwa, id kart i pola firmy.
-Subskrybuje WYŁĄCZNIE kartę draftu Copywriter, zdejmuje subskrypcje odziedziczone po rodzicu (notify-unsubscribe), potem sprawdza w kanban.db (kanban_notify_subs), że dla firmy jest dokładnie jedna subskrypcja.
-Kod wyjścia: 0 ok, 1 błąd tworzenia/weryfikacji subskrypcji, 2 błąd użycia."""
+"""chain <slug> --name NAME --url URL [options]: creates the whole card chain for a business on the facelift-crew board (no model).
+The briefs are the accepted versions from earlier cards (chain-briefs.md, section "Auto chain"); only the slug, name, card ids and business fields change.
+Subscribes ONLY the Copywriter draft card, removes subscriptions inherited from the parent (notify-unsubscribe), then checks in kanban.db (kanban_notify_subs) that the business has exactly one subscription.
+Exit code: 0 ok, 1 creation/subscription verification error, 2 usage error."""
 import argparse, json, os, sqlite3, subprocess, sys, tempfile
 
 BOARD = "facelift-crew"
@@ -11,7 +11,7 @@ HERMES = os.environ.get("CHAIN_HERMES", "hermes")
 REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 WIKI = os.path.expanduser("~/wiki-local-web")
 SEND = os.path.expanduser("~/.hermes/profiles/mailer/mail/send-mail.sh")
-# Baza adresu dema: jedno miejsce (env, potem plik lib/demo_base z jedną linią, domyślnie example.com); nie wpisuj domeny na stałe w briefach.
+# Demo base URL: one place (env, then the one-line file lib/demo_base, default example.com); do not hardcode the domain in briefs.
 _DB = os.path.join(REPO, "lib/demo_base")
 DEMO_BASE = (os.environ.get("CHAIN_DEMO_BASE") or (open(_DB).readline().strip() if os.path.exists(_DB) else "") or "https://example.com").rstrip("/")
 HAIKU = ["--model", "claude-haiku-5-5", "--provider", "anthropic"]
@@ -20,80 +20,80 @@ CHAT = os.environ.get("CHAIN_CHAT_ID", "000000000")
 SUB = ["--platform", "telegram", "--chat-id", CHAT, "--chat-type", "dm", "--user-id", CHAT,
        "--notifier-profile", "orchestrator", "--delivery-mode", "wake"]
 UNSUB = ["--platform", "telegram", "--chat-id", CHAT]
-TEL = "Telefony: ufaj punktowi 1 z qa; nie rób grep ani odczytu tel: z pliku (wyjście narzędzi maskuje numery gwiazdkami, gwiazdki w wyjściu NIE są błędem pliku)."
-F = f"{WIKI}/firmy/{{slug}}.md"
+TEL = "Phones: trust item 1 of qa; do not grep or read tel: from the file (tool output masks numbers with asterisks; asterisks in the output are NOT an error in the file)."
+F = f"{WIKI}/businesses/{{slug}}.md"
 
-DESIGNER = """{firma} ({place}): ZRÓB JEDEN NOWY PROJEKT STRONY OD ZERA NA SZABLONIE (demo HTML/CSS, JavaScript dozwolony). Zdjęcia najpierw: `photos/photos fetch --facts """ + F + """ --out {slug}-v1-notatki/zdjecia-skrypt/` (jeśli URL-e są w pliku faktów inline, zrób przycięty plik w scratch z `## Materiały` + jeden pełny URL w linii). Potem `template/template new {slug} --facts """ + F + """ --out """ + REPO + """/{slug}-v1` (przeczytaj README szablonu). Części sztywnych (head, meta, a11y, menu, formularz, mapa, stopka) nie przepisuj; tokeny CSS, układ hero i sekcji oraz motyw graficzny projektujesz samodzielnie i ma to wyglądać wyraźnie inaczej niż istniejące dema (np. {similar}): nie kopiuj ich układu ani palety.
-Zakres: wg wskazania Copywriter w pliku faktów (jeśli ok. 5 podstron lub mniej, zbuduj wszystkie; przy większej liczbie: home + 2 reprezentatywne, reszta lista nazw bez linków; żadnych martwych linków). Pracuj z """ + F + """, """ + WIKI + """/firmy/{slug}-teksty.md (staraj się używać, wolno dopisać krótkie zdania-wypełniacze bez zmyślonych faktów) i """ + WIKI + """/grafik-wytyczne.md. Wynik w """ + REPO + """/{slug}-v1/; notatki PLAN.md/DESIGN.md w {slug}-v1-notatki/ obok, nie w katalogu dema. Stopka: samo „© 2026”. Godziny: wg pliku faktów (jeśli firma ich nie publikuje, domyślne 9:00-17:00 z grafik-wytyczne.md). Pomiary: qa/qa (uruchamia też check; bez własnych skryptów pomiarowych).
-ZDJĘCIA: obejrzyj (vision) pliki z {slug}-v1-notatki/zdjecia-skrypt/demo/, wybierz ostre, bez osób i znaków wodnych, `photos/photos comments --manifest {slug}-v1-notatki/zdjecia-skrypt/manifest.json --pick ... --to {slug}-v1/img/`, na końcu `photos/photos budget --dir {slug}-v1/img --limit-mb 4`. Małych oryginałów nie powiększaj. Gdy zdjęć brak lub są słabe, strona ma się obronić układem i typografią (bez obrazów generowanych i stocka). Logo nie kopiuj.
-Przed budową krótki PLAN.md (maks. 1 strona: paleta 4-6 nazwanych kolorów, role krojów, jedno zdanie koncepcji, wireframe ASCII, odrzucone domyślne pomysły). Tryb pracy: każdy plik zapisz w całości raz; poprawki w paczkach; po pierwszym przebiegu qa maks. 2 rundy poprawek; nie wypisuj całych plików. """ + TEL + """ W zamykającym komentarzu: dla każdego przypiętego skilla czy użyty i gdzie widać; co wzięłaś z szablonu, co zmieniłaś lub pominęłaś i czego zabrakło; liczba wywołań narzędzi. Nic nie wystawiaj, nie wysyłaj maili, nie rób draftu maila. Dla `modern-web-guidance` podaj: czy użyłaś (search/retrieve), które id przewodników pobrałaś, co z nich zastosowałaś i gdzie to widać w kodzie, albo wprost „nie użyłam”."""
+DESIGNER = """{business} ({place}): BUILD ONE NEW WEBSITE DESIGN FROM SCRATCH ON THE TEMPLATE (HTML/CSS demo, JavaScript allowed). Photos first: `photos/photos fetch --facts """ + F + """ --out {slug}-v1-notes/script-photos/` (if the URLs are inline in the facts file, make a trimmed file in scratch with `## Materials` + one full URL per line). Then `template/template new {slug} --facts """ + F + """ --out """ + REPO + """/{slug}-v1` (read the template README). Do not rewrite the fixed parts (head, meta, a11y, menu, form, map, footer); you design the CSS tokens, hero and section layout and graphic motif yourself, and it must look clearly different from the existing demos (e.g. {similar}): do not copy their layout or palette.
+Scope: as indicated by Copywriter in the facts file (if about 5 subpages or fewer, build them all; with more: home + 2 representative ones, the rest a list of names without links; no dead links). Work with """ + F + """, """ + WIKI + """/businesses/{slug}-copy.md (try to use it; you may add short filler sentences without invented facts) and """ + WIKI + """/design-guidelines.md. Output in """ + REPO + """/{slug}-v1/; PLAN.md/DESIGN.md notes in {slug}-v1-notes/ next to it, not in the demo directory. Footer: just “© 2026”. Opening hours: as in the facts file (if the business does not publish them, the default 9:00-17:00 from design-guidelines.md). Measurements: qa/qa (it also runs check; no measurement scripts of your own).
+PHOTOS: look at (vision) the files in {slug}-v1-notes/script-photos/demo/, pick sharp ones without people or watermarks, `photos/photos comments --manifest {slug}-v1-notes/script-photos/manifest.json --pick ... --to {slug}-v1/img/`, and finally `photos/photos budget --dir {slug}-v1/img --limit-mb 4`. Do not upscale small originals. When photos are missing or weak, the page must hold up through layout and typography (no generated images or stock). Do not copy the logo.
+Before building, a short PLAN.md (max 1 page: palette of 4-6 named colours, typeface roles, a one-sentence concept, ASCII wireframe, rejected default ideas). Working mode: write each file in full once; fixes in batches; after the first qa run max 2 rounds of fixes; do not print whole files. """ + TEL + """ In the closing comment: for each pinned skill whether it was used and where it shows; what you took from the template, what you changed or skipped and what was missing; number of tool calls. Do not publish anything, do not send mail, do not draft mail. For `modern-web-guidance` state: whether you used it (search/retrieve), which guide ids you fetched, what you applied from them and where it shows in the code, or plainly “not used”."""
 
-REVIEWER = """Krytyka i QA dema {firma} v1 (Designer, zadanie nadrzędne; demo na `template`). Demo: """ + REPO + """/{slug}-v1/ ; notatki Designer poza demem: {slug}-v1-notatki/. (A) krytyk, 4 kryteria 1-10 z uzasadnieniem i miejscami na stronie (jakość projektu x2, oryginalność x2, wykonanie, funkcjonalność), średnia ważona, werdykt PRZYJĄĆ (średnia >= 8 i oryginalność >= 7) albo POPRAWIĆ z listą 3-6 konkretnych zmian (numerowane). Bądź sceptyczna, bez taryfy ulgowej; modele chwalą własne projekty. Użyj listy typowych oznak AI ze skilla frontend-design. Oceń, czy wygląd jest wyraźnie inny niż istniejące dema z tego samego szkieletu (jeden dodatkowy zrzut pierwszego ekranu 1280, np. przyklad-a-v1 lub przyklad-b-v1): wskaż konkretne podobieństwa. Oceń użycie zdjęć (kadry, hierarchia, brak powiększenia ponad natywny rozmiar). Sprawdź zgodność z faktami z """ + F + """ i tekstami z firmy/{slug}-teksty.md; zdania-wypełniacze dozwolone, wadą są tylko zmyślone fakty (ceny, liczby, opinie, twierdzenia ponad plik firmy). Godziny: reguła w grafik-wytyczne.md; jeśli plik faktów podaje, że firma nie publikuje godzin, domyślne 9:00-17:00 jest regułą właściciela i NIE jest wadą; jeśli firma publikuje, sprawdź zgodność. Zakres stron wg wskazania Copywriter to założenie, nie wada; martwych linków brak. Zdjęcia ze strony firmy wolno (pkt 4): komentarze <!-- FOTO-ZE-STRONY-FIRMY: url -->. (B) QA techniczne: `qa/qa {slug}-v1 --facts """ + F + """`. """ + TEL + """ Maks. 2 zrzuty oglądane w kontekście, nie wypisuj całych plików. Nie modyfikuj projektu. Nie wystawiaj, nie wysyłaj maili. Cały raport w komentarzu zadania."""
+REVIEWER = """Critique and QA of the {business} v1 demo (Designer, parent task; demo on `template`). Demo: """ + REPO + """/{slug}-v1/ ; Designer notes outside the demo: {slug}-v1-notes/. (A) critic, 4 criteria 1-10 with reasons and places on the page (design quality x2, originality x2, execution, functionality), weighted average, verdict ACCEPT (average >= 8 and originality >= 7) or REVISE with a list of 3-6 concrete changes (numbered). Be sceptical, no leniency; models praise their own designs. Use the list of typical AI tells from the frontend-design skill. Judge whether the look is clearly different from the existing demos on the same skeleton (one extra screenshot of the first screen at 1280, e.g. example-a-v1 or example-b-v1): point out concrete similarities. Judge the use of photos (crops, hierarchy, no enlargement beyond native size). Check agreement with the facts in """ + F + """ and the copy in businesses/{slug}-copy.md; filler sentences are allowed, only invented facts are a defect (prices, numbers, reviews, claims beyond the business file). Opening hours: rule in design-guidelines.md; if the facts file says the business does not publish hours, the default 9:00-17:00 is the owner's rule and is NOT a defect; if the business publishes them, check they match. The page scope indicated by Copywriter is a premise, not a defect; no dead links. Photos from the business's site are allowed (item 4): comments <!-- PHOTO-FROM-BUSINESS-SITE: url -->. (B) Technical QA: `qa/qa {slug}-v1 --facts """ + F + """`. """ + TEL + """ Max 2 screenshots viewed in context, do not print whole files. Do not modify the project. Do not publish, do not send mail. Put the whole report in the task comment."""
 
-FIX = """{firma} ({slug}): runda poprawek dema IN PLACE w """ + REPO + """/{slug}-v1/ (nie twórz nowego katalogu; notatki w {slug}-v1-notatki/ poza demem). Raport Reviewer: komentarz w zadaniu {reviewer} (tabela task_comments w ~/.hermes/kanban/boards/facelift-crew/kanban.db albo `hermes kanban --board facelift-crew show {reviewer}`), fakty: """ + F + """, teksty: .../{slug}-teksty.md, zasady: """ + WIKI + """/grafik-wytyczne.md.
-ROBISZ (tryb autonomiczny, pipeline.md), w jednej paczce: WSZYSTKIE numerowane punkty z listy Reviewer, z wyjątkiem (1) sprzecznych z decyzjami właściciela (domyślne godziny 9:00-17:00 gdy firma ich nie publikuje, tablice rejestracyjne na zdjęciach klienta, zdjęcia ze strony firmy) i (2) kosztownych, czysto estetycznych przeprojektowań. Pominięte punkty wypisz w zamykającym komentarzu z powodem.
-NIE ruszaj tego, co działa: godziny, formularz pokazowy, telefon, adres, mapa. Zdjęć nie powiększaj ponad natywny rozmiar. NIE dodawaj nic od siebie (żadnych nowych faktów, obrazów generowanych, stocka).
-Pomiary: `qa/qa {slug}-v1 --facts """ + F + """`; maks. 2 rundy poprawek po jego wyniku. """ + TEL + """ Nie wypisuj całych plików. W zamykającym komentarzu: krótka lista zmian, per przypięty skill (frontend-design, design-md, modern-web-guidance) krótko czy użyty. Nic nie wystawiaj, nie wysyłaj maili. Dla `modern-web-guidance` podaj: czy użyłaś (search/retrieve), które id przewodników pobrałaś, co z nich zastosowałaś i gdzie to widać w kodzie, albo wprost „nie użyłam”."""
+FIX = """{business} ({slug}): demo fix round IN PLACE in """ + REPO + """/{slug}-v1/ (do not create a new directory; notes in {slug}-v1-notes/ outside the demo). Reviewer report: comment on task {reviewer} (table task_comments in ~/.hermes/kanban/boards/facelift-crew/kanban.db or `hermes kanban --board facelift-crew show {reviewer}`), facts: """ + F + """, copy: .../{slug}-copy.md, rules: """ + WIKI + """/design-guidelines.md.
+YOU DO (autonomous mode, pipeline.md), in one batch: ALL numbered points from the Reviewer list, except (1) those contradicting the owner's decisions (default hours 9:00-17:00 when the business does not publish them, registration plates on the client's photos, photos from the business's site) and (2) costly, purely aesthetic redesigns. List the skipped points in the closing comment with the reason, each on its own line starting with "Skipped".
+Do NOT touch what works: hours, demo form, phone, address, map. Do not upscale photos beyond native size. Do NOT add anything of your own (no new facts, generated images, stock).
+Measurements: `qa/qa {slug}-v1 --facts """ + F + """`; max 2 rounds of fixes after its result. """ + TEL + """ Do not print whole files. In the closing comment: a short list of changes, and per pinned skill (frontend-design, design-md, modern-web-guidance) briefly whether it was used. Do not publish anything, do not send mail. For `modern-web-guidance` state: whether you used it (search/retrieve), which guide ids you fetched, what you applied from them and where it shows in the code, or plainly “not used”."""
 
-VERIF = """Weryfikacja poprawek dema {firma} v1 (zadanie nadrzędne: runda poprawek Designer). Demo: """ + REPO + """/{slug}-v1/index.html. To krótka weryfikacja, NIE nowa krytyka i NIE nowa ocena oryginalności.
-Krok 1: `""" + REPO + """/qa/qa {slug}-v1 --facts """ + F + """`, przepisz wynik. """ + TEL + """
-Krok 2: sprawdź punkty z Twojej listy (komentarz w {reviewer}); punkty zrobione = te z zamykającego komentarza Designer w {fix}; pominięte świadomie nie zgłaszaj. Sprawdź, że nic nie zepsuto: godziny, formularz, mapa, telefony, brak martwych linków, brak poziomego scrolla na 390 i 768, brak zmyślonych faktów i cen.
-Krok 3: maks. 2 zrzuty (pierwszy ekran 390 i cała strona 1280 z narzędzia), nie wypisuj całych plików. Werdykt: ZATWIERDZONE albo maks. 3 wady. Raport krótki w komentarzu. Nic nie modyfikuj, nie wystawiaj, nie wysyłaj maili."""
+VERIF = """Verification of the fixes to the {business} v1 demo (parent task: Designer fix round). Demo: """ + REPO + """/{slug}-v1/index.html. This is a short verification, NOT a new critique and NOT a new originality rating.
+Step 1: `""" + REPO + """/qa/qa {slug}-v1 --facts """ + F + """`, copy the result. """ + TEL + """
+Step 2: check the points from your list (comment on {reviewer}); points done = those in Designer's closing comment on {fix}; do not report deliberately skipped ones. Check that nothing got broken: hours, form, map, phones, no dead links, no horizontal scroll at 390 and 768, no invented facts or prices.
+Step 3: max 2 screenshots (first screen 390 and full page 1280 from the tool), do not print whole files. Verdict: APPROVED or max 3 defects. Short report in a comment. Do not modify, publish or send mail."""
 
-PUBLISHER = """Najpierw przeczytaj werdykt w komentarzu zadania {verif}. Jeśli nie jest ZATWIERDZONE, wywołaj kanban_block z powodem i zakończ.
-Potem wystaw demo {firma} v1 przez `publish-demo`: katalog """ + REPO + """/{slug}-v1, slug {slug}. Publikuj tylko index.html (i podstrony html), css/, js/, fonts/, img/ (to, co tam jest). Wymagania: """ + DEMO_BASE + """/demo/<token>/, noindex, 21 dni. Jeśli katalog ma pliki .js, użyj --allow-js. W wyniku podaj pełny URL i datę wygaśnięcia; potwierdź curl: 200 dla strony głównej i każdej podstrony, x-robots-tag noindex; wrong token 404; PLAN.md 404; grep katalogu dema za imieniem i nazwiskiem właściciela (Nazwisko, Imię) = brak, z jednym wyjątkiem: adres sender@example.com w stopce pokazowej (mailto) jest dozwolony; każde inne trafienie blokuje. Wpisz URL i datę wygaśnięcia do """ + F + """ i status.md, commit w wiki. Niczego więcej nie zmieniaj, nie wysyłaj maili."""
+PUBLISHER = """First read the verdict in the comment on task {verif}. If it is not APPROVED, call kanban_block with the reason and stop.
+Then publish the {business} v1 demo with `publish-demo`: directory """ + REPO + """/{slug}-v1, slug {slug}. Publish only index.html (and html subpages), css/, js/, fonts/, img/ (whatever is there). Requirements: """ + DEMO_BASE + """/demo/<token>/, noindex, 21 days. If the directory has .js files, use --allow-js. In the result give the full URL and expiry date; confirm with curl: 200 for the home page and every subpage, x-robots-tag noindex; wrong token 404; PLAN.md 404; grep of the demo directory for the owner's first and last name (Last, First) = none, with one exception: the address sender@example.com in the demo footer (mailto) is allowed; any other hit blocks. Write the URL and expiry date into """ + F + """ and status.md, commit in the wiki. Change nothing else, do not send mail."""
 
-DRAFT = """Uruchom `""" + REPO + """/draft/draft {slug}` (bez modelu; wypisze DRAFT OK albo DRAFT FAIL). Przy DRAFT OK zrób commit plików firmy/{slug}-mail.txt i firmy/{slug}-draft.env w wiki """ + WIKI + """. Przy DRAFT FAIL wywołaj kanban_block z pełnym wyjściem narzędzia. W wyniku podaj TYLKO: DRAFT OK/FAIL, temat, adres odbiorcy. Nie wysyłaj maili, nie zmieniaj treści."""
+DRAFT = """Run `""" + REPO + """/draft/draft {slug}` (no model; it prints DRAFT OK or DRAFT FAIL). On DRAFT OK commit the files businesses/{slug}-mail.txt and businesses/{slug}-draft.env in the wiki """ + WIKI + """. On DRAFT FAIL call kanban_block with the tool's full output. In the result give ONLY: DRAFT OK/FAIL, subject, recipient address. Do not send mail, do not change the text."""
 
-MAILER = """DRAFT: nie wysyłaj przed komentarzem właściciela z akceptacją tego konkretnego draftu ({firma}).
-Dane: """ + WIKI + """/firmy/{slug}-draft.env (wartości w cudzysłowach: TO, SUBJECT, DEMO, EXPIRES), treść: """ + WIKI + """/firmy/{slug}-mail.txt.
-Komenda po akceptacji (wczytaj plik .env jako `set -a; source <plik>; set +a` (bez set -a nagłówki wypisania nie zostaną dodane); TO i SUBJECT w cudzysłowach, sprawdź echo "$SUBJECT" przed wysyłką):
-MAIL_APPROVED_TASK={mailer} """ + SEND + """ outreach "$TO" "$SUBJECT" """ + WIKI + """/firmy/{slug}-mail.txt ${{HTML_FILE:+"$HTML_FILE"}}
-(piąty argument to plik HTML z .env: dodaje się sam, gdy HTML_FILE jest ustawiony; dla v4 zostaje pusty.)
-Po wysyłce podaj kod wyjścia i Message-ID; nie zmieniaj odbiorcy, tematu ani treści."""
+MAILER = """DRAFT: do not send before the owner's comment approving this specific draft ({business}).
+Data: """ + WIKI + """/businesses/{slug}-draft.env (quoted values: TO, SUBJECT, DEMO, EXPIRES), body: """ + WIKI + """/businesses/{slug}-mail.txt.
+Command after approval (load the .env file with `set -a; source <file>; set +a` (without set -a the unsubscribe headers will not be added); TO and SUBJECT in quotes, check echo "$SUBJECT" before sending):
+MAIL_APPROVED_TASK={mailer} """ + SEND + """ outreach "$TO" "$SUBJECT" """ + WIKI + """/businesses/{slug}-mail.txt ${{HTML_FILE:+"$HTML_FILE"}}
+(the fifth argument is the HTML file from .env: it is added automatically when HTML_FILE is set; for v4 it stays empty.)
+After sending give the exit code and Message-ID; do not change the recipient, subject or body."""
 SKILLS = ["--skill", "frontend-design", "--skill", "design-md", "--skill", "modern-web-guidance"]
-SKILLS_HALLMARK = ["--skill", "hallmark", "--skill", "design-md", "--skill", "modern-web-guidance"]  # domyślne; --bez-hallmark wraca do frontend-design
-HALLMARK_NOTE = " Ten projekt jest budowany z przypiętym skillem `hallmark` (nie frontend-design). Szkielet szablonu przechodzi `sloplint` na czysto (0 FAIL, 0 REFLEX, 0 WARN), więc zacznij od niego i nie psuj tego wyniku. W zamykającym komentarzu podaj: (1) które reguły Hallmarka faktycznie zmieniły wygląd dema, (2) wynik `sloplint` na gotowym demie, (3) liczbę wywołań narzędzi, (4) KOLIZJE: każdą regułę Hallmarka, która nie dała się pogodzić z `grafik-wytyczne.md` albo ze sztywnymi częściami szablonu (README szablonu), z nazwą reguły i miejscem w kodzie, albo jedno słowo: brak. Nie zgaduj kolizji z góry: wpisuj tylko te, które naprawdę napotkałaś."
-# (klucz, tytuł, assignee, flagi modelu, szablon, flagi dodatkowe)
+SKILLS_HALLMARK = ["--skill", "hallmark", "--skill", "design-md", "--skill", "modern-web-guidance"]  # default; --no-hallmark goes back to frontend-design
+HALLMARK_NOTE = " This design is built with the pinned `hallmark` skill (not frontend-design). The template skeleton passes `sloplint` cleanly (0 FAIL, 0 REFLEX, 0 WARN), so start from it and do not spoil that result. In the closing comment give: (1) which Hallmark rules actually changed the look of the demo, (2) the `sloplint` result on the finished demo, (3) the number of tool calls, (4) COLLISIONS: every Hallmark rule that could not be reconciled with `design-guidelines.md` or with the fixed parts of the template (template README), with the rule name and place in the code, or one word: none. Do not guess collisions in advance: list only those you actually hit."
+# (key, title, assignee, model flags, template, extra flags)
 CARDS = [
-    ("copywriter", "{slug}: fakty i teksty (Copywriter)", "copywriter", HAIKU, None, []),
-    ("designer", "{slug}: demo na szablonie (Designer)", "designer", SONNET, DESIGNER, SKILLS),
-    ("reviewer", "{slug} v1: krytyka + QA (Reviewer)", "reviewer", [], REVIEWER, ["--skill", "frontend-design"]),
-    ("fix", "{slug} v1: poprawki (Designer)", "designer", SONNET, FIX, SKILLS),
-    ("verif", "{slug} v1: weryfikacja poprawek (Reviewer)", "reviewer", HAIKU, VERIF, []),
-    ("publisher", "{slug} v1: wystawienie dema (Publisher)", "publisher", HAIKU, PUBLISHER, []),
-    ("draft", "{slug}: draft maila (Copywriter)", "copywriter", HAIKU, DRAFT, []),
-    ("mailer", "{slug}: wysyłka maila (Mailer)", "mailer", HAIKU, MAILER, ["--initial-status", "blocked"]),
+    ("copywriter", "{slug}: facts and copy (Copywriter)", "copywriter", HAIKU, None, []),
+    ("designer", "{slug}: demo from template (Designer)", "designer", SONNET, DESIGNER, SKILLS),
+    ("reviewer", "{slug} v1: critique + QA (Reviewer)", "reviewer", [], REVIEWER, ["--skill", "frontend-design"]),
+    ("fix", "{slug} v1: fixes (Designer)", "designer", SONNET, FIX, SKILLS),
+    ("verif", "{slug} v1: fix verification (Reviewer)", "reviewer", HAIKU, VERIF, []),
+    ("publisher", "{slug} v1: demo publication (Publisher)", "publisher", HAIKU, PUBLISHER, []),
+    ("draft", "{slug}: mail draft (Copywriter)", "copywriter", HAIKU, DRAFT, []),
+    ("mailer", "{slug}: mail sending (Mailer)", "mailer", HAIKU, MAILER, ["--initial-status", "blocked"]),
 ]
 SUBSCRIBED = "draft"
 
 
-def marta_brief(a):
-    p = [f"Firma: {a.name}" + (f" ({a.branza})" if a.branza else "") + (f", {a.address}" if a.address else "") + f", slug {a.slug}. Strona: {a.url}."]
-    p.append((a.why + " " if a.why else "") + "Nie wymyślaj faktów, których nie ma na stronie.")
-    z = (f"Zakres: fakty i teksty wg {WIKI}/pipeline.md etapy 3/3a, wzór: firmy/_template.md i firmy/przyklad-teksty.md. "
-         + (f"Zakres dema: {a.scope}. " if a.scope else "")
-         + (f"E-mail: {a.email}" + (f" ze źródła {a.email_source}" if a.email_source else "") + "; zapisz adres ze źródłem (URL) i uruchom `mailcheck/mailcheck`. " if a.email else
-            "E-mail: znajdź na stronie firmy (nie adres imienny osoby), zapisz adres ze źródłem (URL) i uruchom `mailcheck/mailcheck`. ")
-         + f"Linia `Nazwa w mailu:` w pliku faktów ({a.name}). Zdjęcia ze strony firmy (pkt 4 grafik-wytyczne.md): podaj PEŁNE URL-e (http://...), po jednym w linii w sekcji Materiały (bez logo, bez osób); jeśli to tylko stock/katalog albo brak zdjęć, napisz wprost. "
-         + "Zakres dema: jeśli stron jest ponad ok. 5, home + 2 typy podstron (grafik-wytyczne.md pkt 5), nazwij dwa URL-e. "
-         + (f"Godziny: {a.hours} " if a.hours else "Podaj, czy firma publikuje godziny (wtedy domyślne 9:00-17:00 nie obowiązuje). ")
-         + "Sprawdź menu i liczbę podstron.")
+def copywriter_brief(a):
+    p = [f"Business: {a.name}" + (f" ({a.industry})" if a.industry else "") + (f", {a.address}" if a.address else "") + f", slug {a.slug}. Website: {a.url}."]
+    p.append((a.why + " " if a.why else "") + "Do not invent facts that are not on the website.")
+    z = (f"Scope: facts and copy as in {WIKI}/pipeline.md stages 3/3a, model: businesses/_template.md and businesses/example-copy.md. "
+         + (f"Demo scope: {a.scope}. " if a.scope else "")
+         + (f"E-mail: {a.email}" + (f" from source {a.email_source}" if a.email_source else "") + "; record the address with its source (URL) and run `mailcheck/mailcheck`. " if a.email else
+            "E-mail: find it on the business's website (not a person's named address), record the address with its source (URL) and run `mailcheck/mailcheck`. ")
+         + f"A `Name in mail:` line in the facts file ({a.name}). Photos from the business's site (item 4 of design-guidelines.md): give FULL URLs (http://...), one per line in the Materials section (no logo, no people); if it is only stock/catalogue or there are no photos, say so plainly. "
+         + "Demo scope: if there are more than about 5 pages, home + 2 subpage types (design-guidelines.md item 5), name the two URLs. "
+         + (f"Opening hours: {a.hours} " if a.hours else "State whether the business publishes opening hours (then the default 9:00-17:00 does not apply). ")
+         + "Check the menu and the number of subpages.")
     p.append(z)
-    p.append(f"Piszesz firmy/{a.slug}.md, firmy/{a.slug}-teksty.md, zmieniasz wiersz w status.md i commit w wiki. W zamykającym komentarzu podaj liczbę wywołań narzędzi.")
+    p.append(f"You write businesses/{a.slug}.md, businesses/{a.slug}-copy.md, change the row in status.md and commit in the wiki. In the closing comment give the number of tool calls.")
     return "\n".join(p)
 
 
 def render(a):
-    """Zwraca listę kart z gotowymi (poza id) ciałami; {klucz} to id wcześniejszych kart."""
-    ctx = {"slug": a.slug, "firma": a.name, "place": a.place or a.address or a.branza or "—", "similar": a.similar}
+    """Returns the list of cards with bodies ready except for ids; {key} stands for the ids of earlier cards."""
+    ctx = {"slug": a.slug, "business": a.name, "place": a.place or a.address or a.industry or "—", "similar": a.similar}
     out = []
     for key, title, who, model, tpl, extra in CARDS:
-        if not getattr(a, "bez_hallmark", False) and extra is SKILLS:
+        if not getattr(a, "no_hallmark", False) and extra is SKILLS:
             extra = SKILLS_HALLMARK
             if tpl is not None: tpl = tpl + HALLMARK_NOTE
         out.append(dict(key=key, title=title.format(slug=a.slug), assignee=who, model=model, extra=extra,
-                        tpl=marta_brief(a) if tpl is None else tpl, ctx=ctx))
+                        tpl=copywriter_brief(a) if tpl is None else tpl, ctx=ctx))
     return out
 
 
@@ -119,13 +119,13 @@ def subs(db, ids):
 
 
 def check_subs(db, ids, draft_id):
-    """Dokładnie jedna subskrypcja wśród kart firmy i to na karcie draftu."""
+    """Exactly one subscription among the business's cards, and it is on the draft card."""
     rows = subs(db, ids)
     return rows == [draft_id], rows
 
 
 def drop_inherited(db, ids, draft_id):
-    """Karty dziecka dziedziczą subskrypcje rodzica (przy --after także po poprzedniej firmie); zdejmuje je ze wszystkich poza draftem."""
+    """Child cards inherit the parent's subscriptions (with --after also from the previous business); removes them from all but the draft."""
     for t in sorted(set(subs(db, ids)) - {draft_id}):
         hermes("notify-unsubscribe", *UNSUB, t)
 
@@ -140,26 +140,26 @@ def open_cards(db, slug):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="chain", description=__doc__.split("\n")[0])
     ap.add_argument("slug")
-    ap.add_argument("--name", required=True, help="nazwa firmy w briefach")
-    ap.add_argument("--url", required=True, help="obecna strona firmy")
-    ap.add_argument("--branza"); ap.add_argument("--address"); ap.add_argument("--place", help="miejscowość w briefie Designer (domyślnie adres)")
-    ap.add_argument("--why", help="dlaczego ta firma (np. ocena Scout)")
+    ap.add_argument("--name", required=True, help="business name used in the briefs")
+    ap.add_argument("--url", required=True, help="current business website")
+    ap.add_argument("--industry"); ap.add_argument("--address"); ap.add_argument("--place", help="town in the Designer brief (default: address)")
+    ap.add_argument("--why", help="why this business (e.g. Scout's rating)")
     ap.add_argument("--email"); ap.add_argument("--email-source")
-    ap.add_argument("--scope", help="zakres dema, np. 'home + /uslugi/ + /o-firmie/'")
-    ap.add_argument("--hours", help="godziny, jeśli znane (zdanie dla Copywriter)")
-    ap.add_argument("--similar", default="przyklad-a-v1, przyklad-b-v1")
-    ap.add_argument("--after", help="id karty będącej rodzicem pierwszej karty (dwie firmy z rzędu)")
-    ap.add_argument("--hallmark", action="store_true", help="(domyślnie włączone; flaga zostaje dla zgodności z wcześniejszymi wywołaniami)")
-    ap.add_argument("--bez-hallmark", action="store_true", help="Designer z frontend-design zamiast hallmark (stary tryb)")
+    ap.add_argument("--scope", help="demo scope, e.g. 'home + /services/ + /about/'")
+    ap.add_argument("--hours", help="opening hours, if known (a sentence for Copywriter)")
+    ap.add_argument("--similar", default="example-a-v1, example-b-v1")
+    ap.add_argument("--after", help="id of the card to be the parent of the first card (two businesses in a row)")
+    ap.add_argument("--hallmark", action="store_true", help="(on by default; the flag stays for compatibility with earlier calls)")
+    ap.add_argument("--no-hallmark", action="store_true", help="Designer with frontend-design instead of hallmark (old mode)")
     ap.add_argument("--db", default=DB)
-    ap.add_argument("--dry-run", action="store_true", help="wypisz plan, nic nie twórz")
-    ap.add_argument("--show-bodies", action="store_true", help="z --dry-run: pełne briefy")
+    ap.add_argument("--dry-run", action="store_true", help="print the plan, create nothing")
+    ap.add_argument("--show-bodies", action="store_true", help="with --dry-run: full briefs")
     a = ap.parse_args(argv)
 
     cards = render(a)
     existing = [] if a.dry_run and not os.path.exists(a.db) else open_cards(a.db, a.slug)
     if existing and not a.dry_run:
-        print("Karty firmy już istnieją (nie archiwalne), przerywam:", *[f"{i} {t}" for i, t in existing], sep="\n  ")
+        print("Cards for this business already exist (not archived), aborting:", *[f"{i} {t}" for i, t in existing], sep="\n  ")
         return 2
 
     if a.dry_run:
@@ -170,15 +170,15 @@ def main(argv=None):
             if a.show_bodies:
                 print("   " + fill(c["tpl"], c["ctx"], ids).replace("\n", "\n   "))
             prev = f"<id:{c['key']}>"
-        print(f"subskrypcja: tylko <id:{SUBSCRIBED}> ({' '.join(SUB)}); mailer: initial-status blocked + edit --body z własnym id")
-        if existing: print("uwaga: istnieją nie-zarchiwizowane karty firmy:", [i for i, _ in existing])
+        print(f"subscription: only <id:{SUBSCRIBED}> ({' '.join(SUB)}); mailer: initial-status blocked + edit --body with its own id")
+        if existing: print("warning: non-archived cards for this business exist:", [i for i, _ in existing])
         return 0
 
     ids, parent = {}, a.after
     try:
         for c in cards:
             with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
-                # Mailer: id jeszcze nieznane, pełne body wchodzi przez edit
+                # Mailer: id not known yet, the full body goes in through edit
                 f.write(fill(c["tpl"], c["ctx"], {**ids, "mailer": "__ID__"}))
             cmd = ["create", c["title"], "--assignee", c["assignee"], "--created-by", "orchestrator", "--body-file", f.name, *c["model"], *c["extra"], "--json"]
             if parent: cmd += ["--parent", parent]
@@ -192,12 +192,12 @@ def main(argv=None):
         hermes("notify-subscribe", ids[SUBSCRIBED], *SUB)
         drop_inherited(a.db, list(ids.values()), ids[SUBSCRIBED])
     except Exception as ex:
-        print(f"BŁĄD: {ex}\nutworzone do tej pory: {json.dumps(ids)}", file=sys.stderr)
+        print(f"ERROR: {ex}\ncreated so far: {json.dumps(ids)}", file=sys.stderr)
         return 1
 
     ok, rows = check_subs(a.db, list(ids.values()), ids[SUBSCRIBED])
     print("ids:", json.dumps(ids))
-    print(f"subskrypcje firmy w kanban_notify_subs: {rows} -> {'OK (dokładnie jedna, karta draftu)' if ok else 'BŁĄD'}")
+    print(f"business subscriptions in kanban_notify_subs: {rows} -> {'OK (exactly one, the draft card)' if ok else 'ERROR'}")
     return 0 if ok else 1
 
 

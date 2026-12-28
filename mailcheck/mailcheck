@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""mailcheck <adres|plik> ... : sprawdza, czy adres przyjmie pocztę, BEZ wysyłania wiadomości.
-1) rekordy MX domeny (brak MX i A = nie istnieje), 2) rozmowa SMTP do pierwszego MX: HELO, MAIL FROM, RCPT TO, QUIT (bez DATA).
-Wynik JSON na adres: ok (RCPT 250), odbity (5xx user unknown), niepewny (greylist 4xx, blokada, timeout, catch-all), brak_domeny.
-Uwaga: serwer, który przyjmuje wszystko (catch-all) lub blokuje sondy, da 'niepewny'/'ok' bez gwarancji. Max ok. 20 adresów na raz."""
+"""mailcheck <address|file> ... : checks whether an address will accept mail, WITHOUT sending a message.
+1) MX records of the domain (no MX and no A = does not exist), 2) SMTP conversation with the first MX: HELO, MAIL FROM, RCPT TO, QUIT (no DATA).
+JSON result per address: ok (RCPT 250), bounced (5xx user unknown), uncertain (4xx greylist, block, timeout, catch-all), no_domain.
+Note: a server that accepts everything (catch-all) or blocks probes gives 'uncertain'/'ok' without a guarantee. Max approx. 20 addresses at a time."""
 import sys, json, re, smtplib, socket, subprocess, time
 FROM = "contact@example.com"
 HELO = "mail.example.org"
@@ -16,13 +16,13 @@ def mx_hosts(domain):
     return [domain] if a else []
 
 def probe(addr):
-    r = {"adres": addr}
+    r = {"address": addr}
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", addr, re.I):
-        r.update(wynik="odbity", powod="zły format"); return r
+        r.update(result="bounced", reason="bad format"); return r
     domain = addr.split("@")[1].lower()
     hosts = mx_hosts(domain)
     if not hosts:
-        r.update(wynik="brak_domeny", powod="brak MX i A"); return r
+        r.update(result="no_domain", reason="no MX or A"); return r
     r["mx"] = hosts[0]
     try:
         s = smtplib.SMTP(timeout=20, local_hostname=HELO)
@@ -30,22 +30,22 @@ def probe(addr):
         s.ehlo_or_helo_if_needed()
         s.mail(FROM)
         code, msg = s.rcpt(addr)
-        # sonda na pewno-nieistniejący adres: wykrycie catch-all
-        code2, _ = s.rcpt("zz-nieistnieje-" + str(int(time.time())) + "@" + domain)
+        # probe a surely non-existent address: catch-all detection
+        code2, _ = s.rcpt("zz-nonexistent-" + str(int(time.time())) + "@" + domain)
         try: s.quit()
         except Exception: pass
         txt = msg.decode(errors="ignore")[:120]
         if 200 <= code < 300:
             if 200 <= code2 < 300:
-                r.update(wynik="niepewny", powod="serwer przyjmuje każdy adres (catch-all)", kod=code)
+                r.update(result="uncertain", reason="server accepts any address (catch-all)", code=code)
             else:
-                r.update(wynik="ok", kod=code)
+                r.update(result="ok", code=code)
         elif 500 <= code < 600:
-            r.update(wynik="odbity", kod=code, powod=txt)
+            r.update(result="bounced", code=code, reason=txt)
         else:
-            r.update(wynik="niepewny", kod=code, powod=txt)
+            r.update(result="uncertain", code=code, reason=txt)
     except (smtplib.SMTPException, OSError, socket.timeout) as e:
-        r.update(wynik="niepewny", powod="błąd połączenia SMTP: " + str(e)[:100])
+        r.update(result="uncertain", reason="SMTP connection error: " + str(e)[:100])
     return r
 
 args = []

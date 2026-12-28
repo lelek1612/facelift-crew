@@ -1,5 +1,5 @@
-# followup: jeden szkic przypomnienia (bez modelu, niczego nie wysyła)
+# followup: one reminder draft (no model, sends nothing)
 
-1. `followup/followup <slug> [--podglad]`; wysyłka dopiero po akceptacji człowieka, jak każdy szkic.
-2. Odmawia, gdy: wzorzec w `mail.md` nie ma statusu „zatwierdzony”, brak wysyłki, follow-up już jest, firma odpowiedziała, maile odbite, adres na liście „nie kontaktować”, minęło mniej niż 7 dni, demo wygasło, skrzynka nieczytelna.
+1. `followup/followup <slug> [--preview]`; sending only after a human approves, like every draft.
+2. Refuses when: the template in `mail.md` does not have the status "approved", nothing was sent, a follow-up already exists, the business replied, the mails bounced, the address is on the do-not-contact list, fewer than 7 days have passed, the demo expired, the mailbox is unreadable.
 3. Test: `python3 followup/test.py`.

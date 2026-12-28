@@ -2,7 +2,7 @@
   "name": "local-web-photos",
   "version": "1.0.0",
   "private": true,
-  "description": "Pobieranie i skalowanie zdjęć firmy do dema (tools/photos), bez modelu",
+  "description": "Downloading and resizing business photos for a demo (tools/photos), no model",
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": { "test": "node --test test/photos.test.mjs" },

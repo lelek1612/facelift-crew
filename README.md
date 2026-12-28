@@ -5,17 +5,17 @@ This repo holds the agent roles, the orchestration rules and the deterministic t
 
 ## Agents
 
-Agents are [Hermes](https://hermes-agent.nousresearch.com/docs) profiles that hand work over through a kanban board. Role descriptions are in [`agents/`](agents/) (in Polish).
+Agents are [Hermes](https://hermes-agent.nousresearch.com/docs) profiles that hand work over through a kanban board. Role descriptions are in [`agents/`](agents/).
 
-| Agent | Rola |
+| Agent | Role |
 |---|---|
-| Orchestrator | Prowadzi outreach: tworzy karty zadań i raportuje właścicielowi |
-| Scout | Wyszukuje i wstępnie kwalifikuje firmy |
-| Copywriter | Zbiera fakty i pisze teksty na podstawie publicznej strony firmy; uruchamia szkic maila |
-| Designer | Projektuje UI/UX strony demo |
-| Reviewer | Krytyka projektu i QA |
-| Publisher | Publikuje demo |
-| Mailer | Wysyła maile |
+| Orchestrator | Runs the outreach: creates task cards and reports to the owner |
+| Scout | Finds and pre-qualifies businesses |
+| Copywriter | Collects facts and writes copy from the business's public website; runs the mail draft |
+| Designer | Designs the UI/UX of the demo site |
+| Reviewer | Design critique and QA |
+| Publisher | Publishes the demo |
+| Mailer | Sends mail |
 
 ## Chain
 
@@ -53,4 +53,4 @@ Details: [`orchestration/`](orchestration/).
 ## What is not included
 
 Client demos and data, the project wiki, mail templates and the send script, the demo template and publishing scripts, third-party skills, profile configs and secrets.
-Domains, addresses and prices are placeholders. Several tools depend on the missing parts and will not run standalone. Tool documentation is in Polish.
+Domains, addresses and prices are placeholders. Several tools depend on the missing parts and will not run standalone.

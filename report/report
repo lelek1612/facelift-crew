@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""report <slug> [--no-qa] [--qa-out KATALOG]: wiadomość dla właściciela po zakończeniu łańcucha firmy (bez modelu, nic nie wysyła, niczego nie ocenia).
-Źródła: manifest.tsv (demo), komentarze kart w kanban.db (Reviewer, Designer), qa (uruchamiany tu, bez Lighthouse), state.db profili copywriter/designer/reviewer/publisher,
-wiki firmy/<slug>.md, -draft.env i -mail.txt. Wyjście: Markdown po polsku na stdout. Kod 1 = czegoś brakuje (lista na końcu)."""
+"""report <slug> [--no-qa] [--qa-out DIR]: message for the owner after a business's chain finishes (no model, sends nothing, judges nothing).
+Sources: manifest.tsv (demo), card comments in kanban.db (Reviewer, Designer), qa (run here, without Lighthouse), state.db of the copywriter/designer/reviewer/publisher profiles,
+wiki businesses/<slug>.md, -draft.env and -mail.txt. Output: Markdown in English on stdout. Exit code 1 = something is missing (list at the end)."""
 import argparse, os, re, sqlite3, subprocess, sys, tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 WIKI = os.path.expanduser("~/wiki-local-web")
-DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # jedno miejsce: lib/demo_base
+DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # one place: lib/demo_base
 MANIFEST = os.path.expanduser("~/local-web-deploy/manifest.tsv")
 KDB = os.environ.get("REPORT_KANBAN_DB", os.path.expanduser("~/.hermes/kanban/boards/facelift-crew/kanban.db"))
 PROFILES = os.environ.get("REPORT_PROFILES", os.path.expanduser("~/.hermes/profiles"))
@@ -26,14 +26,14 @@ def read(path, what):
 
 
 def comments(slug, suffix):
-    """Komentarze najnowszej karty firmy o danym tytule (np. 'krytyka + QA (Reviewer)'), od najstarszego."""
+    """Comments of the business's newest card with the given title (e.g. 'critique + QA (Reviewer)'), oldest first."""
     con = ro(KDB)
     row = con.execute("select id from tasks where title like ? order by created_at desc limit 1", (f"{slug}%{suffix}",)).fetchone()
     if not row:
-        con.close(); missing.append(f"karta '{suffix}'"); return None, []
+        con.close(); missing.append(f"card '{suffix}'"); return None, []
     out = [r[0] for r in con.execute("select body from task_comments where task_id=? order by created_at", (row[0],))]
     con.close()
-    if not out: missing.append(f"komentarz karty '{suffix}' ({row[0]})")
+    if not out: missing.append(f"comment on card '{suffix}' ({row[0]})")
     return row[0], out
 
 
@@ -50,7 +50,7 @@ def costs(slug):
             con.close()
         except sqlite3.Error:
             r = []
-        if not r: missing.append(f"sesje profilu {p}")
+        if not r: missing.append(f"sessions of profile {p}")
         rows.append((p, r))
     return rows
 
@@ -58,60 +58,60 @@ def costs(slug):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="report")
     ap.add_argument("slug")
-    ap.add_argument("--no-qa", action="store_true", help="nie uruchamiaj qa (ok. 30 s, Chromium)")
-    ap.add_argument("--qa-out", help="katalog wyniku qa (domyślnie tymczasowy)")
+    ap.add_argument("--no-qa", action="store_true", help="do not run qa (about 30 s, Chromium)")
+    ap.add_argument("--qa-out", help="qa output directory (temporary by default)")
     a = ap.parse_args(argv); slug = a.slug
-    facts = read(f"{WIKI}/firmy/{slug}.md", "plik faktów")
+    facts = read(f"{WIKI}/businesses/{slug}.md", "facts file")
     name = (re.search(r"^#\s+(.+)", facts, re.M) or [0, slug])[1]
-    L = [f"# Raport: {name} ({slug})", ""]
+    L = [f"# Report: {name} ({slug})", ""]
 
     rows = [r.split("\t") for r in read(MANIFEST, "manifest.tsv").splitlines()[1:]]
     pub = [r for r in rows if r[0] == slug and len(r) > 4 and r[4] == "published"]
     L += ["## Demo"]
     if pub:
-        L += [f"- Link: {DEMO_BASE}/demo/{pub[-1][1]}/", f"- Wygasa: {pub[-1][3]}"]
+        L += [f"- Link: {DEMO_BASE}/demo/{pub[-1][1]}/", f"- Expires: {pub[-1][3]}"]
     else:
-        missing.append("opublikowane demo w manifest.tsv"); L += ["- BRAK opublikowanego dema w manifest.tsv"]
+        missing.append("published demo in manifest.tsv"); L += ["- NO published demo in manifest.tsv"]
 
-    _, w = comments(slug, "krytyka + QA (Reviewer)")
-    _, f = comments(slug, "poprawki (Designer)")
-    _, v = comments(slug, "weryfikacja poprawek (Reviewer)")
-    L += ["", "## Oceny Reviewer (pierwsza runda)", first_line(w[0]) if w else "BRAK komentarza krytyki",
-          "", "## Weryfikacja po poprawkach (Reviewer)", first_line(v[-1]) if v else "BRAK komentarza weryfikacji",
-          "", "## Punkty pominięte przez Designer"]
-    skipped = [l for l in (f[-1].split("\n") if f else []) if re.match(r"\s*Pominięte", l)]
-    L += [f"- {s.strip()}" for s in skipped] or ["- brak linii „Pominięte” w zamykającym komentarzu Designer"]
+    _, w = comments(slug, "critique + QA (Reviewer)")
+    _, f = comments(slug, "fixes (Designer)")
+    _, v = comments(slug, "fix verification (Reviewer)")
+    L += ["", "## Reviewer ratings (first round)", first_line(w[0]) if w else "NO critique comment",
+          "", "## Verification after fixes (Reviewer)", first_line(v[-1]) if v else "NO verification comment",
+          "", "## Points skipped by Designer"]
+    skipped = [l for l in (f[-1].split("\n") if f else []) if re.match(r"\s*Skipped", l)]
+    L += [f"- {s.strip()}" for s in skipped] or ["- no “Skipped” line in Designer's closing comment"]
 
-    L += ["", "## qa (bez Lighthouse)"]
+    L += ["", "## qa (without Lighthouse)"]
     qa_dir = a.qa_out or tempfile.mkdtemp(prefix="report-qa-")
     if a.no_qa:
-        L += ["- pominięty (--no-qa)"]
+        L += ["- skipped (--no-qa)"]
     else:
-        r = subprocess.run([f"{REPO}/qa/qa", f"{slug}-v1", "--facts", f"{WIKI}/firmy/{slug}.md", "--out", qa_dir, "--no-lighthouse"],
+        r = subprocess.run([f"{REPO}/qa/qa", f"{slug}-v1", "--facts", f"{WIKI}/businesses/{slug}.md", "--out", qa_dir, "--no-lighthouse"],
                            capture_output=True, text=True, cwd=REPO)
-        out = [l for l in r.stdout.splitlines() if re.match(r"\[(PASS|FAIL|\?\?)\]|check:|WYNIK", l)]
-        if r.returncode > 1 or not out: missing.append("wynik qa: " + (r.stderr.strip()[:200] or "pusty"))
+        out = [l for l in r.stdout.splitlines() if re.match(r"\[(PASS|FAIL|\?\?)\]|check:|RESULT", l)]
+        if r.returncode > 1 or not out: missing.append("qa result: " + (r.stderr.strip()[:200] or "empty"))
         L += ["```", *out, "```"]
 
-    L += ["", "## Koszty i wywołania narzędzi (state.db profili)"]
+    L += ["", "## Costs and tool calls (profiles' state.db)"]
     for p, r in costs(slug):
         calls = sum(x[1] or 0 for x in r); usd = sum(x[2] or 0 for x in r)
-        note = " (Haiku: koszt w bazie = 0,0, to brak wyceny, nie darmowo)" if r and all("haiku" in (x[0] or "") for x in r) and usd == 0 else ""
-        L.append(f"- {p}: {calls} wywołań, {usd:.2f} USD, sesji: {len(r)}{note}".replace(".", ","))
-    L.append("- Orchestrator: nie liczony tu (długie, mieszane sesje).")
+        note = " (Haiku: cost in the database = 0.0, meaning not priced, not free)" if r and all("haiku" in (x[0] or "") for x in r) and usd == 0 else ""
+        L.append(f"- {p}: {calls} calls, {usd:.2f} USD, sessions: {len(r)}{note}")
+    L.append("- Orchestrator: not counted here (long, mixed sessions).")
 
-    env = read(f"{WIKI}/firmy/{slug}-draft.env", "draft.env")
+    env = read(f"{WIKI}/businesses/{slug}-draft.env", "draft.env")
     kv = dict(re.findall(r'^(\w+)="(.*)"$', env, re.M))
-    src = re.search(r"Źródło adresu \(URL\):\s*(.+)", facts)
-    L += ["", "## Mail (draft, niewysłany)", f"- Do: {kv.get('TO', 'BRAK')}",
-          f"- Źródło adresu: {src[1].strip() if src else 'BRAK'}", f"- Temat: {kv.get('SUBJECT', 'BRAK')}", "", "Treść:", ""]
-    L += ["> " + l if l else ">" for l in read(f"{WIKI}/firmy/{slug}-mail.txt", "treść maila").rstrip("\n").split("\n")]
+    src = re.search(r"Address source \(URL\):\s*(.+)", facts)
+    L += ["", "## Mail (draft, not sent)", f"- To: {kv.get('TO', 'NONE')}",
+          f"- Address source: {src[1].strip() if src else 'NONE'}", f"- Subject: {kv.get('SUBJECT', 'NONE')}", "", "Body:", ""]
+    L += ["> " + l if l else ">" for l in read(f"{WIKI}/businesses/{slug}-mail.txt", "mail body").rstrip("\n").split("\n")]
 
-    shot = f"{REPO}/qa-wynik-{slug}-v1/check/pierwszy-ekran-1280.png"
-    if not os.path.exists(shot): shot = f"{qa_dir}/check/pierwszy-ekran-1280.png"
-    if not os.path.exists(shot): missing.append("zrzut pierwszego ekranu 1280"); shot = "BRAK"
-    L += ["", f"## Zrzut pierwszego ekranu 1280", shot]
-    if missing: L += ["", "## Braki danych"] + [f"- {m}" for m in missing]
+    shot = f"{REPO}/qa-result-{slug}-v1/check/first-screen-1280.png"
+    if not os.path.exists(shot): shot = f"{qa_dir}/check/first-screen-1280.png"
+    if not os.path.exists(shot): missing.append("first screen screenshot 1280"); shot = "NONE"
+    L += ["", f"## First screen screenshot 1280", shot]
+    if missing: L += ["", "## Missing data"] + [f"- {m}" for m in missing]
     print("\n".join(L))
     return 1 if missing else 0
 

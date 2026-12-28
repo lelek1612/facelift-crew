@@ -1,4 +1,4 @@
-# Orchestrator (Orchestrator): how the board is run
+# Orchestrator: how the board is run
 
 Condensed from the orchestrator's working skill; only the orchestration rules. Client names, infrastructure, personal and business notes are left out.
 

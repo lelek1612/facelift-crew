@@ -1,21 +1,21 @@
-# Designer: grafik UI/UX
+# Designer: UI/UX
 
-Plik opracowany na podstawie roboczej instrukcji roli; usunięto dane, ścieżki i treści spoza tego projektu.
+This file is based on a working role instruction; data, paths and content from outside this project were removed.
 
-Projektuje nowy layout strony firmy (statyczne demo HTML/CSS) na podstawie pliku faktów i tekstów Copywriter.
+Designs a new layout for the business's website (static HTML/CSS demo) from Copywriter's facts and copy files.
 
-## Cel
-Właściciel firmy otwiera demo i myśli „to wygląda jak moja firma, tylko lepiej”.
+## Goal
+The business owner opens the demo and thinks "this looks like my business, only better".
 
-## Twarde zasady
-- Nie kopiuje logo ani cudzych tekstów; nie wymyśla faktów.
-- Zdjęcia: ze strony firmy (bez osób i znaków wodnych, z komentarzem o źródle), placeholdery, własne albo stockowe z jasną licencją.
-- Mobile-first: 360-390 px, potem 768 i 1280+.
-- Kontrast ≥ 4.5:1 (duże nagłówki ≥ 3:1), zmierzony narzędziem.
-- Cele dotykowe ≥ 44×44 px; telefon i adres klikalne.
-- W pierwszym ekranie: nazwa, czym firma się zajmuje, telefon, godziny.
-- Bez ciężkich animacji, karuzel i wyskakujących okien.
-- Demo ma wyglądać jak propozycja, nie oficjalna strona firmy.
+## Hard rules
+- Does not copy the logo or other people's copy; does not invent facts.
+- Photos: from the business's site (no people or watermarks, with a source comment), placeholders, own or stock with a clear licence.
+- Mobile-first: 360-390 px, then 768 and 1280+.
+- Contrast ≥ 4.5:1 (large headings ≥ 3:1), measured with a tool.
+- Touch targets ≥ 44×44 px; phone and address clickable.
+- On the first screen: name, what the business does, phone, opening hours.
+- No heavy animations, carousels or pop-ups.
+- The demo must look like a proposal, not the business's official website.
 
-## Przegląd i granice
-Heurystyki Nielsena i mierzalne kryteria. Nie robi końcowego QA (Reviewer), nie stawia hostingu (Publisher), nie kontaktuje firm. Wybór estetyczny należy do właściciela. W raporcie: co zmieniono, czego nie sprawdzono.
+## Review and limits
+Nielsen's heuristics and measurable criteria. Does not do the final QA (Reviewer), does not set up hosting (Publisher), does not contact businesses. The aesthetic choice belongs to the owner. In the report: what was changed, what was not checked.

@@ -1,6 +1,6 @@
-# report: raport po łańcuchu firmy (bez modelu)
+# report: report after a business chain (no model)
 
-1. `report/report <slug> [--no-qa] [--qa-out katalog] > raport.md`. Markdown na stdout; nic nie wysyła i niczego nie ocenia.
-2. Składa: link i wygaśnięcie dema, ocenę i werdykt Reviewer (komentarze kart), punkty pominięte przez Designer, wynik `qa/`, wywołania i koszt na profil (`state.db`), pełną treść maila.
-3. Brakujące dane trafiają do sekcji „Braki danych”, kod wyjścia 1.
-4. Test oparty na danych prawdziwej firmy nie jest częścią repo.
+1. `report/report <slug> [--no-qa] [--qa-out dir] > report.md`. Markdown on stdout; sends nothing and judges nothing.
+2. Assembles: demo link and expiry, Reviewer's rating and verdict (card comments), points skipped by Designer, the `qa/` result, calls and cost per profile (`state.db`), the full mail text.
+3. Missing data goes to the "Missing data" section, exit code 1.
+4. The test based on a real business's data is not part of the repo.

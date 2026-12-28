@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""delivery-check: sprawdza w logu Postfixa (docker mail-server), czy maile z sent-log.txt zostaly
-przyjete przez serwer odbiorcy. Bez modelu. Zapis: wiki firmy/dostarczenie.tsv.
-Wyjscie (stdout): tylko ZMIANY (nowe dostarczone/odbite/zalegajace); brak zmian = pusto (cron silent).
-Uzycie: delivery-check [--since 72h] [--dry-run]"""
+"""delivery-check: checks in the Postfix log (docker mail-server) whether the mails in sent-log.txt were
+accepted by the recipient's server. No model. Writes: wiki businesses/delivery.tsv.
+Output (stdout): only CHANGES (newly delivered/bounced/pending); no changes = empty (cron silent).
+Usage: delivery-check [--since 72h] [--dry-run]"""
 import re, subprocess, sys, glob, os, datetime
 SENT_LOGS=[os.path.expanduser(f"~/.hermes/profiles/mailer/mail/mailboxes/{m}/state/sent-log.txt") for m in ("outreach","legacy")]
-WIKI=os.path.expanduser("~/wiki-local-web"); TSV=f"{WIKI}/firmy/dostarczenie.tsv"
+WIKI=os.path.expanduser("~/wiki-local-web"); TSV=f"{WIKI}/businesses/delivery.tsv"
 since=sys.argv[sys.argv.index("--since")+1] if "--since" in sys.argv else "72h"
 dry="--dry-run" in sys.argv
 slugs={}
-for f in glob.glob(f"{WIKI}/firmy/*-draft.env"):
+for f in glob.glob(f"{WIKI}/businesses/*-draft.env"):
     m=re.search(r'^TO="?([^"\n]+)"?',open(f).read(),re.M)
     if m: slugs[m.group(1).lower()]=os.path.basename(f)[:-10]
 rows={}
@@ -24,11 +24,11 @@ for l in [ln for p in SENT_LOGS if os.path.exists(p) for ln in open(p, encoding=
     m=re.match(r"(\S+ \S+) to=(\S+)",l)
     if not m: continue
     ts,to=m.groups(); key=(ts,to)
-    if key in rows and rows[key][3] in("sent","bounced","poza_logiem"): continue
+    if key in rows and rows[key][3] in("sent","bounced","outside_log"): continue
     hits=[x for x in ext if f"to=<{to}>" in x]
     age_h=(datetime.datetime.now()-datetime.datetime.strptime(ts,"%Y-%m-%d %H:%M:%S")).total_seconds()/3600
     if not hits:
-        st,det=("poza_logiem","starszy niz okno logu") if age_h>int(re.sub(r"\D","",since)) else ("brak_w_logu","")
+        st,det=("outside_log","older than the log window") if age_h>int(re.sub(r"\D","",since)) else ("not_in_log","")
     else:
         x=hits[-1]; st=re.search(r"status=(\w+)",x).group(1)
         det=re.search(r"status=\w+ \((.*)\)\s*$",x); det=(det.group(1) if det else "")[:160].replace("\t"," ")
@@ -36,10 +36,10 @@ for l in [ln for p in SENT_LOGS if os.path.exists(p) for ln in open(p, encoding=
     rows[key]=[ts,to,slugs.get(to.lower(),"?"),st,det,datetime.datetime.now().strftime("%Y-%m-%d %H:%M")]
     if st!=old:
         age=(datetime.datetime.now()-datetime.datetime.strptime(ts,"%Y-%m-%d %H:%M:%S")).total_seconds()/60
-        if st in("sent","bounced") or (st in("deferred","brak_w_logu") and age>60):
+        if st in("sent","bounced") or (st in("deferred","not_in_log") and age>60):
             changes.append(f"{rows[key][2]} {to}: {st} {det}")
 if not dry:
     with open(TSV,"w") as f:
-        f.write("wyslano\tadres\tslug\tstatus\tszczegoly\tsprawdzono\n")
+        f.write("sent\taddress\tslug\tstatus\tdetails\tchecked\n")
         for k in sorted(rows): f.write("\t".join(rows[k])+"\n")
 print("\n".join(changes))

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wrapper: Node >= 20, bez instalacji globalnych. Przeglądarka (tylko --mobile) pochodzi z tools/check/node_modules.
+# Wrapper: Node >= 20, no global installs. The browser (--mobile only) comes from tools/check/node_modules.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 exec node "$DIR/scout.mjs" "$@"

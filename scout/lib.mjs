@@ -1,4 +1,4 @@
-// tools/scout: logika bez modelu. Tylko stdlib Node; przeglądarka (tylko --mobile) z playwright-core z tools/check.
+// tools/scout: model-free logic. Node stdlib only; the browser (--mobile only) comes from playwright-core in tools/check.
 import http from 'node:http';
 import https from 'node:https';
 import zlib from 'node:zlib';
@@ -16,64 +16,65 @@ export const DNC_PATH = process.env.SCOUT_DNC || path.resolve(HERE, '../../do-no
 export const CACHE_DIR = process.env.SCOUT_CACHE_DIR || path.join(HERE, '.cache');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ───────────────────────── kategorie ─────────────────────────
-// Selektor: 'klucz=wartość', { tag: 'klucz=wartość' | 'klucz', name: 'regex po nazwie' }.
-// Warianty z nazwą łapią firmy bez trafnego tagu, ale tylko z tagiem=wartość (regex po samym kluczu przekracza 60 s na mirrorach).
+// ───────────────────────── categories ─────────────────────────
+// Selector: 'key=value', { tag: 'key=value' | 'key', name: 'regex on the name' }.
+// Name variants catch businesses without an accurate tag, but only with tag=value (a regex on the key alone exceeds 60 s on mirrors).
 const TYRE_NAME = 'wulkaniz|opon[yaie]|ogumieni';
 export const CATEGORIES = {
-  wulkanizacja: ['shop=tyres', 'craft=tyres', { tag: 'shop=car_repair', name: TYRE_NAME }],
-  hydraulik: ['craft=plumber'],
-  elektryk: ['craft=electrician'],
-  fryzjer: ['shop=hairdresser'],
-  kosmetyczka: ['shop=beauty'],
-  stolarz: ['craft=carpenter', 'craft=joiner', 'craft=cabinet_maker'],
-  blacharz: [{ tag: 'shop=car_repair', name: 'blach' }, { tag: 'craft=metal_construction', name: 'blach' }],
-  lakiernik: ['craft=car_painter', { tag: 'shop=car_repair', name: 'lakier' }],
-  malarz: ['craft=painter'],
-  dekarz: ['craft=roofer'],
-  murarz: ['craft=builder'],
-  glazurnik: ['craft=tiler'],
-  tynkarz: ['craft=plasterer'],
-  slusarz: ['craft=locksmith', 'craft=metal_construction'],
-  szklarz: ['craft=glaziery'],
-  okna: ['craft=window_construction'],
-  klimatyzacja: ['craft=hvac'],
-  kominiarz: ['craft=chimney_sweeper'],
-  ogrodnik: ['craft=gardener'],
-  tapicer: ['craft=upholsterer'],
-  krawiec: ['craft=tailor'],
-  szewc: ['craft=shoemaker', 'shop=shoe_repair'],
-  zegarmistrz: ['craft=watchmaker'],
-  fotograf: ['craft=photographer'],
-  mechanik: ['shop=car_repair'],
-  myjnia: ['amenity=car_wash'],
-  autokomis: ['shop=car'],
-  czesci_samochodowe: ['shop=car_parts'],
-  szkola_jazdy: ['amenity=driving_school'],
-  ksiegowy: ['office=accountant'],
-  adwokat: ['office=lawyer'],
-  dentysta: ['amenity=dentist'],
-  weterynarz: ['amenity=veterinary'],
-  optyk: ['shop=optician'],
-  kwiaciarnia: ['shop=florist'],
-  piekarnia: ['shop=bakery'],
-  cukiernia: ['shop=pastry'],
-  rzeznik: ['shop=butcher'],
-  pralnia: ['shop=dry_cleaning', 'shop=laundry'],
-  masaz: ['shop=massage'],
-  silownia: ['leisure=fitness_centre'],
-  pogrzebowy: ['shop=funeral_directors'],
-  restauracja: ['amenity=restaurant'],
+  tyre_service: ['shop=tyres', 'craft=tyres', { tag: 'shop=car_repair', name: TYRE_NAME }],
+  plumber: ['craft=plumber'],
+  electrician: ['craft=electrician'],
+  hairdresser: ['shop=hairdresser'],
+  beautician: ['shop=beauty'],
+  carpenter: ['craft=carpenter', 'craft=joiner', 'craft=cabinet_maker'],
+  panel_beater: [{ tag: 'shop=car_repair', name: 'blach' }, { tag: 'craft=metal_construction', name: 'blach' }],
+  car_painter: ['craft=car_painter', { tag: 'shop=car_repair', name: 'lakier' }],
+  painter: ['craft=painter'],
+  roofer: ['craft=roofer'],
+  builder: ['craft=builder'],
+  tiler: ['craft=tiler'],
+  plasterer: ['craft=plasterer'],
+  locksmith: ['craft=locksmith', 'craft=metal_construction'],
+  glazier: ['craft=glaziery'],
+  windows: ['craft=window_construction'],
+  hvac: ['craft=hvac'],
+  chimney_sweep: ['craft=chimney_sweeper'],
+  gardener: ['craft=gardener'],
+  upholsterer: ['craft=upholsterer'],
+  tailor: ['craft=tailor'],
+  shoemaker: ['craft=shoemaker', 'shop=shoe_repair'],
+  watchmaker: ['craft=watchmaker'],
+  photographer: ['craft=photographer'],
+  mechanic: ['shop=car_repair'],
+  car_wash: ['amenity=car_wash'],
+  used_cars: ['shop=car'],
+  car_parts: ['shop=car_parts'],
+  driving_school: ['amenity=driving_school'],
+  accountant: ['office=accountant'],
+  lawyer: ['office=lawyer'],
+  dentist: ['amenity=dentist'],
+  vet: ['amenity=veterinary'],
+  optician: ['shop=optician'],
+  florist: ['shop=florist'],
+  bakery: ['shop=bakery'],
+  pastry_shop: ['shop=pastry'],
+  butcher: ['shop=butcher'],
+  laundry: ['shop=dry_cleaning', 'shop=laundry'],
+  massage: ['shop=massage'],
+  gym: ['leisure=fitness_centre'],
+  funeral_home: ['shop=funeral_directors'],
+  restaurant: ['amenity=restaurant'],
   hotel: ['tourism=hotel', 'tourism=guest_house'],
 };
-const CATEGORY_ALIASES = { 'wulkanizator': 'wulkanizacja', 'wulkanizacje': 'wulkanizacja', 'hydraulicy': 'hydraulik', 'elektryka': 'elektryk', 'fryzjerzy': 'fryzjer', 'stolarka': 'stolarz', 'blacharstwo': 'blacharz', 'lakiernictwo': 'lakiernik', 'ślusarz': 'slusarz', 'ksiegowa': 'ksiegowy', 'księgowy': 'ksiegowy', 'rzeźnik': 'rzeznik', 'szkoła_jazdy': 'szkola_jazdy', 'siłownia': 'silownia', 'masaż': 'masaz', 'części_samochodowe': 'czesci_samochodowe' };
+// Polish category names are accepted as aliases.
+const CATEGORY_ALIASES = { 'wulkanizacja': 'tyre_service', 'hydraulik': 'plumber', 'elektryk': 'electrician', 'fryzjer': 'hairdresser', 'kosmetyczka': 'beautician', 'stolarz': 'carpenter', 'blacharz': 'panel_beater', 'lakiernik': 'car_painter', 'malarz': 'painter', 'dekarz': 'roofer', 'murarz': 'builder', 'glazurnik': 'tiler', 'tynkarz': 'plasterer', 'slusarz': 'locksmith', 'szklarz': 'glazier', 'okna': 'windows', 'klimatyzacja': 'hvac', 'kominiarz': 'chimney_sweep', 'ogrodnik': 'gardener', 'tapicer': 'upholsterer', 'krawiec': 'tailor', 'szewc': 'shoemaker', 'zegarmistrz': 'watchmaker', 'fotograf': 'photographer', 'mechanik': 'mechanic', 'myjnia': 'car_wash', 'autokomis': 'used_cars', 'czesci_samochodowe': 'car_parts', 'szkola_jazdy': 'driving_school', 'ksiegowy': 'accountant', 'adwokat': 'lawyer', 'dentysta': 'dentist', 'weterynarz': 'vet', 'optyk': 'optician', 'kwiaciarnia': 'florist', 'piekarnia': 'bakery', 'cukiernia': 'pastry_shop', 'rzeznik': 'butcher', 'pralnia': 'laundry', 'masaz': 'massage', 'silownia': 'gym', 'pogrzebowy': 'funeral_home', 'restauracja': 'restaurant', 'wulkanizator': 'tyre_service', 'wulkanizacje': 'tyre_service', 'hydraulicy': 'plumber', 'elektryka': 'electrician', 'fryzjerzy': 'hairdresser', 'stolarka': 'carpenter', 'blacharstwo': 'panel_beater', 'lakiernictwo': 'car_painter', 'ślusarz': 'locksmith', 'ksiegowa': 'accountant', 'księgowy': 'accountant', 'rzeźnik': 'butcher', 'szkoła_jazdy': 'driving_school', 'siłownia': 'gym', 'masaż': 'massage', 'części_samochodowe': 'car_parts', 'tire_service': 'tyre_service', 'beauty_salon': 'beautician', 'veterinary': 'vet' };
 
 export function resolveCategory(name) {
   const k = String(name || '').toLowerCase().trim().replace(/\s+/g, '_');
   const key = CATEGORIES[k] ? k : CATEGORY_ALIASES[k];
   return key ? { key, selectors: CATEGORIES[key] } : null;
 }
-export function describeSelector(s) { return typeof s === 'string' ? s : `${s.tag} + nazwa~${s.name}`; }
+export function describeSelector(s) { return typeof s === 'string' ? s : `${s.tag} + name~${s.name}`; }
 
 function selectorToOverpass(s, around) {
   const { tag, name } = typeof s === 'string' ? { tag: s } : s;
@@ -82,7 +83,7 @@ function selectorToOverpass(s, around) {
   return `nwr["${k}"${v === undefined ? '' : `="${v}"`}]${nameFilter}${around};`;
 }
 
-// ───────────────────────── geometria ─────────────────────────
+// ───────────────────────── geometry ─────────────────────────
 export function haversineKm(lat1, lon1, lat2, lon2) {
   const R = 6371.0088, rad = Math.PI / 180;
   const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
@@ -90,8 +91,8 @@ export function haversineKm(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
-// ───────────────────────── HTTP (bez zależności) ─────────────────────────
-// Jedno żądanie, bez podążania za przekierowaniami. headersOnly: zwraca po nagłówkach.
+// ───────────────────────── HTTP (no dependencies) ─────────────────────────
+// A single request, without following redirects. headersOnly: returns after the headers.
 export function httpGet(urlStr, { insecure = false, timeout = 15000, maxBytes = 2_000_000, headersOnly = false, headers = {}, method = 'GET', body = null } = {}) {
   return new Promise((resolve, reject) => {
     let u;
@@ -139,7 +140,7 @@ function decodeBody(res) {
   try { return new TextDecoder(cs || 'utf-8').decode(res.body); } catch { return res.body.toString('utf8'); }
 }
 
-// Podąża za przekierowaniami ręcznie, żeby widzieć łańcuch (https/http).
+// Follows redirects manually so the chain (https/http) is visible.
 async function followChain(startUrl, opts) {
   let url = startUrl; const chain = [url];
   for (let i = 0; i < 8; i++) {
@@ -153,7 +154,7 @@ async function followChain(startUrl, opts) {
   throw Object.assign(new Error('too many redirects'), { code: 'EREDIRECTLOOP' });
 }
 
-// ───────────────────────── parsowanie HTML ─────────────────────────
+// ───────────────────────── HTML parsing ─────────────────────────
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', copy: '©' };
 export function decodeEntities(s) {
   return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
@@ -185,16 +186,16 @@ export function detectCms(generator, html) {
   for (const [re, name] of CMS_HINTS) if (name && re.test(html)) return name;
   return generator ? generator.split(/[\s0-9]/)[0] : null;
 }
-// Zwraca powód albo null.
+// Returns a reason or null.
 export function outdatedReason(generator, html) {
   const g = generator || '';
-  if (/FrontPage|Microsoft Word|Microsoft Publisher|NetObjects|PageMill|Dreamweaver [1-8]\b/i.test(g)) return `generator przestarzały: ${g}`;
+  if (/FrontPage|Microsoft Word|Microsoft Publisher|NetObjects|PageMill|Dreamweaver [1-8]\b/i.test(g)) return `outdated generator: ${g}`;
   let m;
-  if ((m = /Joomla!?\s*(\d+)(?:\.(\d+))?/i.exec(g)) && +m[1] <= 3) return `Joomla ${m[1]}.x (wycofana)`;
-  if ((m = /Drupal\s*(\d+)/i.exec(g)) && +m[1] <= 7) return `Drupal ${m[1]} (wycofany)`;
-  if ((m = /WordPress\s*(\d+)(?:\.(\d+))?/i.exec(g)) && +m[1] < 6) return `WordPress ${m[1]}.${m[2] ?? 0} (stary)`;
-  if ((m = /PrestaShop\s*(\d+)\.(\d+)/i.exec(g)) && (+m[1] < 1 || (+m[1] === 1 && +m[2] <= 6))) return `PrestaShop ${m[1]}.${m[2]} (stary)`;
-  if ((m = /Magento\s*(\d+)/i.exec(g)) && +m[1] < 2) return 'Magento 1 (wycofany)';
+  if ((m = /Joomla!?\s*(\d+)(?:\.(\d+))?/i.exec(g)) && +m[1] <= 3) return `Joomla ${m[1]}.x (end of life)`;
+  if ((m = /Drupal\s*(\d+)/i.exec(g)) && +m[1] <= 7) return `Drupal ${m[1]} (end of life)`;
+  if ((m = /WordPress\s*(\d+)(?:\.(\d+))?/i.exec(g)) && +m[1] < 6) return `WordPress ${m[1]}.${m[2] ?? 0} (old)`;
+  if ((m = /PrestaShop\s*(\d+)\.(\d+)/i.exec(g)) && (+m[1] < 1 || (+m[1] === 1 && +m[2] <= 6))) return `PrestaShop ${m[1]}.${m[2]} (old)`;
+  if ((m = /Magento\s*(\d+)/i.exec(g)) && +m[1] < 2) return 'Magento 1 (end of life)';
   return null;
 }
 export function legacyHtmlReason(html) {
@@ -203,11 +204,11 @@ export function legacyHtmlReason(html) {
   if (/<marquee\b|<blink\b/i.test(html)) hits.push('marquee/blink');
   if (/\.swf\b|<object[^>]+flash/i.test(html)) hits.push('Flash');
   if ((html.match(/<font\b/gi) || []).length >= 3) hits.push('<font>');
-  if (/<center\b/i.test(html) && (html.match(/<table\b/gi) || []).length >= 5) hits.push('układ tabelami');
-  return hits.length ? `przestarzały HTML (${hits.join(', ')})` : null;
+  if (/<center\b/i.test(html) && (html.match(/<table\b/gi) || []).length >= 5) hits.push('table layout');
+  return hits.length ? `outdated HTML (${hits.join(', ')})` : null;
 }
 
-// Strona główna bez treści w surowym HTML: skrypty + (bardzo mało tekstu albo pusty kontener root/app/__next).
+// Home page with no content in raw HTML: scripts + (very little text or an empty root/app/__next container).
 export function looksLikeSpa(html) {
   if (!/<script\b/i.test(html)) return false;
   const text = visibleText(html.replace(/<head\b[\s\S]*?<\/head>/i, ' ')).trim();
@@ -245,7 +246,7 @@ export function extractPhone(html) {
   for (const m of text.matchAll(re)) { const p = norm(m[0]); if (p) return p; }
   return null;
 }
-// Linki z tej samej domeny do podstron z danymi firmy: kontakt/contact najpierw, potem o nas/firma/impressum, na końcu polityka prywatności.
+// Same-domain links to subpages with business data: contact/kontakt first, then about/company/impressum, privacy policy last.
 const CONTACT_TEXT = /kontakt|contact|(?<![\p{L}])o nas(?![\p{L}])|o firmie|dane firmy|impressum|polityka prywatno/iu;
 const CONTACT_HREF = /kontakt|contact|impressum|(?<![a-z])o[-_]nas|(?<![a-z])o[-_]firmie|dane[-_]firmy|polityka[-_]?prywatno/i;
 const SKIP_EXT = /\.(?:pdf|docx?|xlsx?|zip|rar|jpe?g|png|gif|webp|svg|mp4)$/i;
@@ -264,7 +265,7 @@ export function findContactLinks(html, base) {
   return out.sort((a, b) => a.rank - b.rank || a.i - b.i).map(({ url, rank }) => ({ url, rank }));
 }
 
-// ───────────────────────── URL / domeny ─────────────────────────
+// ───────────────────────── URLs / domains ─────────────────────────
 export function normalizeUrl(raw) {
   let s = String(raw || '').trim().split(/[;\s]/)[0];
   if (!s) return null;
@@ -293,11 +294,11 @@ export function loadDnc(file = DNC_PATH) {
   let entries = [];
   try {
     const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith('#'));
-    entries = lines.map((l) => parseCsvLine(l)[0].trim().toLowerCase()).filter((e) => e && e !== 'email' && e !== 'domena');
-  } catch (e) { if (e.code !== 'ENOENT') throw e; process.stderr.write(`scout: brak pliku ${file}; in_do_not_contact=false dla wszystkich\n`); }
+    entries = lines.map((l) => parseCsvLine(l)[0].trim().toLowerCase()).filter((e) => e && e !== 'email' && e !== 'domena' && e !== 'domain');
+  } catch (e) { if (e.code !== 'ENOENT') throw e; process.stderr.write(`scout: file ${file} not found; in_do_not_contact=false for all\n`); }
   dncCache = { file, entries }; return entries;
 }
-// Dopasowanie: adres e-mail, domena z adresu albo domena strony (wpis "x.pl", "@x.pl" lub "ktoś@x.pl").
+// Matching: e-mail address, domain of the address or website domain (entry "x.pl", "@x.pl" or "someone@x.pl").
 export function dncMatch({ host, emails = [] }, entries = loadDnc()) {
   for (const e of entries) {
     if (e.includes('@') && !e.startsWith('@')) { if (emails.includes(e)) return e; continue; }
@@ -308,38 +309,38 @@ export function dncMatch({ host, emails = [] }, entries = loadDnc()) {
   return null;
 }
 
-// ───────────────────────── ocena słabości ─────────────────────────
+// ───────────────────────── weakness score ─────────────────────────
 export function scoreSite(i, now = new Date()) {
   const reasons = []; let score = 0;
   const add = (n, r) => { score += n; reasons.push(r); };
   const year = now.getFullYear();
-  if (!i.alive) return { weakness_score: 10, reasons: [`strona nie odpowiada (${i.error})`] };
-  if (i.http_code >= 400 && ![401, 403, 429, 999].includes(i.http_code)) add(6, `HTTP ${i.http_code} na stronie głównej`);
-  else if (i.http_code >= 400) reasons.push(`HTTP ${i.http_code} (możliwa blokada botów, ocena niepełna)`);
-  if (i.tls_error) add(3, `certyfikat HTTPS nieprawidłowy (${i.tls_error})`);
-  else if (!i.https) add(3, 'brak HTTPS');
-  else if (i.redirect_to_https === false) add(1, 'http nie przekierowuje na https');
-  if (i.viewport === false && i.http_code < 400) add(3, 'brak meta viewport');
-  if (i.copyright_year) { const age = year - i.copyright_year; if (age >= 5) add(2, `stopka © ${i.copyright_year}`); else if (age >= 2) add(1, `stopka © ${i.copyright_year}`); }
+  if (!i.alive) return { weakness_score: 10, reasons: [`site does not respond (${i.error})`] };
+  if (i.http_code >= 400 && ![401, 403, 429, 999].includes(i.http_code)) add(6, `HTTP ${i.http_code} on the home page`);
+  else if (i.http_code >= 400) reasons.push(`HTTP ${i.http_code} (possible bot blocking, incomplete assessment)`);
+  if (i.tls_error) add(3, `invalid HTTPS certificate (${i.tls_error})`);
+  else if (!i.https) add(3, 'no HTTPS');
+  else if (i.redirect_to_https === false) add(1, 'http does not redirect to https');
+  if (i.viewport === false && i.http_code < 400) add(3, 'missing meta viewport');
+  if (i.copyright_year) { const age = year - i.copyright_year; if (age >= 5) add(2, `footer © ${i.copyright_year}`); else if (age >= 2) add(1, `footer © ${i.copyright_year}`); }
   if (i.outdated_reason) add(2, i.outdated_reason);
   if (i.legacy_html) add(1, i.legacy_html);
-  if (i.render_error) reasons.push(`strona w JS (SPA), render nieudany (${i.render_error}); kontakt niesprawdzony`);
-  else if (i.http_code < 400 && !(i.emails && i.emails.length) && !i.phone) add(2, i.pages_checked > 1 ? `brak kontaktu (e-mail ani telefon) na stronie głównej i podstronach (${i.pages_checked} str.)` : 'brak kontaktu (e-mail ani telefon) na stronie');
+  if (i.render_error) reasons.push(`JS site (SPA), render failed (${i.render_error}); contact not checked`);
+  else if (i.http_code < 400 && !(i.emails && i.emails.length) && !i.phone) add(2, i.pages_checked > 1 ? `no contact (e-mail or phone) on the home page and subpages (${i.pages_checked} pages)` : 'no contact (e-mail or phone) on the site');
   if (i.last_modified) { const t = Date.parse(i.last_modified); if (t && (now - t) / (365.25 * 864e5) > 3) add(1, `Last-Modified ${i.last_modified.slice(0, 16)}`); }
-  if (i.http_code < 400 && i.viewport !== undefined && !i.title) add(1, 'brak <title>');
-  if (i.response_ms > 4000) add(1, `wolna odpowiedź ${i.response_ms} ms`);
-  if (i.h_scroll === true) add(i.overflow_px <= 20 ? 1 : 3, `poziomy scroll na 390 px (scrollWidth ${i.scrollWidth}, +${i.overflow_px} px)`);
+  if (i.http_code < 400 && i.viewport !== undefined && !i.title) add(1, 'missing <title>');
+  if (i.response_ms > 4000) add(1, `slow response ${i.response_ms} ms`);
+  if (i.h_scroll === true) add(i.overflow_px <= 20 ? 1 : 3, `horizontal scroll at 390 px (scrollWidth ${i.scrollWidth}, +${i.overflow_px} px)`);
   return { weakness_score: Math.min(10, score), reasons };
 }
 
 // ───────────────────────── check ─────────────────────────
 export async function checkUrl(input, { browser = null, getBrowser = null, now = new Date() } = {}) {
   const url = normalizeUrl(input);
-  if (!url) return { input, alive: false, error: 'nieprawidłowy URL', weakness_score: null, reasons: [] };
+  if (!url) return { input, alive: false, error: 'invalid URL', weakness_score: null, reasons: [] };
   const host = hostOf(url);
   const base = { input };
   if (isDirectoryHost(host)) {
-    return { ...base, final_url: url, host, is_directory: true, pages_checked: 0, in_do_not_contact: !!dncMatch({ host, emails: [] }), weakness_score: null, reasons: ['katalog/portal/social, nie własna strona'] };
+    return { ...base, final_url: url, host, is_directory: true, pages_checked: 0, in_do_not_contact: !!dncMatch({ host, emails: [] }), weakness_score: null, reasons: ['directory/portal/social, not an own website'] };
   }
   const explicitHttp = /^http:\/\//i.test(String(input).trim());
   const startUrl = explicitHttp ? url.replace(/^https:/i, 'http:') : url;
@@ -353,7 +354,7 @@ export async function checkUrl(input, { browser = null, getBrowser = null, now =
       tlsError = code;
       try { ({ res, url: finalUrl, chain } = await tryFetch(startUrl, true)); } catch (e2) { error = errCode(e2); }
     } else if (!explicitHttp && startUrl.startsWith('https:') && !['ENOTFOUND', 'EAI_AGAIN'].includes(code)) {
-      // HTTPS nie działa (np. port 443 zamknięty) — spróbuj http, to też wynik.
+      // HTTPS does not work (e.g. port 443 closed): try http, that is a result too.
       try { ({ res, url: finalUrl, chain } = await tryFetch(startUrl.replace(/^https:/, 'http:'), false)); } catch (e2) { error = errCode(e2); }
     } else error = code;
   }
@@ -363,15 +364,15 @@ export async function checkUrl(input, { browser = null, getBrowser = null, now =
   const html = decodeBody(res);
   const finalHost = hostOf(finalUrl) || host;
   const finalHttps = finalUrl.startsWith('https:');
-  // przekierowanie z http na https
+  // redirect from http to https
   let redirectToHttps = null;
   if (explicitHttp) redirectToHttps = finalHttps;
   else if (finalHttps) {
     try { const p = await followChain(`http://${new URL(finalUrl).host}/`, { headersOnly: true, timeout: 8000 }); redirectToHttps = p.url.startsWith('https:') ? true : (p.res.status < 400 ? false : null); } catch { redirectToHttps = null; }
   } else redirectToHttps = false;
 
-  // Strona główna to 1 z max. 4 stron na firmę; podstrony tylko gdy brak e-maila albo żadnego z domeny strony.
-  // Gdy główna wygląda na SPA, wszystkie strony (też podstrony) bierzemy z wyrenderowanego DOM w Chromium.
+  // The home page is 1 of max. 4 pages per business; subpages only when there is no e-mail or none on the website domain.
+  // When the home page looks like an SPA, all pages (subpages too) are taken from the rendered DOM in Chromium.
   const MAX_PAGES = 4;
   const emailSource = new Map(); let phoneSource = null, contactPage = null, pagesChecked = 1;
   const addEmails = (list, src) => { for (const a of list) if (!emailSource.has(a)) emailSource.set(a, src); };
@@ -381,7 +382,7 @@ export async function checkUrl(input, { browser = null, getBrowser = null, now =
   if (spa) {
     try {
       renderBrowser = browser || (getBrowser ? await getBrowser() : null);
-      if (!renderBrowser) throw new Error('brak przeglądarki');
+      if (!renderBrowser) throw new Error('no browser');
       homeHtml = (await renderPage(renderBrowser, finalUrl)).html; rendered = true;
     } catch (e) { renderError = String(e.message).split('\n')[0].slice(0, 100); }
   }
@@ -397,7 +398,7 @@ export async function checkUrl(input, { browser = null, getBrowser = null, now =
         pagesChecked++;
         let h2, u2;
         if (rendered) {
-          // Hosting SPA często zwraca 404 + powłokę aplikacji dla tras klienta, więc o stronie decyduje wyrenderowana treść, nie status.
+          // SPA hosting often returns 404 + the app shell for client routes, so the rendered content decides about a page, not the status.
           const pg = await renderPage(renderBrowser, t.url); h2 = pg.html; u2 = pg.url;
           if (u2.replace(/\/$/, '') === t.url.replace(/\/$/, '')) u2 = t.url;
           if (visibleText(h2).trim().length < 40 || !sameSite(hostOf(u2), finalHost) || u2 === finalUrl) continue;
@@ -421,7 +422,7 @@ export async function checkUrl(input, { browser = null, getBrowser = null, now =
     redirect_to_https: redirectToHttps, ...(tlsError ? { tls_error: tlsError } : {}),
     title: titleM ? decodeEntities(titleM[1]).replace(/\s+/g, ' ').trim().slice(0, 120) || null : null,
     viewport: metaTags(html).some((m) => (m.name || '').toLowerCase() === 'viewport'),
-    generator: generator ? decodeEntities(generator).slice(0, 80) : (cms ? `${cms} (heurystyka)` : null),
+    generator: generator ? decodeEntities(generator).slice(0, 80) : (cms ? `${cms} (heuristic)` : null),
     cms,
     copyright_year: extractCopyrightYear(homeHtml, now.getFullYear() + 1),
     last_modified: res.headers['last-modified'] || null,
@@ -435,7 +436,7 @@ export async function checkUrl(input, { browser = null, getBrowser = null, now =
   };
   info.in_do_not_contact = !!dncMatch({ host: finalHost, emails }) || !!dncMatch({ host, emails });
   info.is_directory = isDirectoryHost(finalHost);
-  if (info.is_directory) { info.weakness_score = null; info.reasons = ['przekierowanie na katalog/social, nie własna strona']; return info; }
+  if (info.is_directory) { info.weakness_score = null; info.reasons = ['redirects to a directory/social, not an own website']; return info; }
   if (browser && res.status < 400) Object.assign(info, await mobileProbe(browser, finalUrl));
   else if (browser) Object.assign(info, { h_scroll: null, scrollWidth: null });
   Object.assign(info, scoreSite(info, now));
@@ -447,16 +448,16 @@ export async function launchBrowser() {
   let pw;
   const tryReq = (p) => { try { return createRequire(p)('playwright-core'); } catch { return null; } };
   pw = tryReq(path.join(HERE, 'package.json')) || tryReq(path.join(HERE, '../check/package.json'));
-  if (!pw) throw new Error('brak playwright-core: uruchom npm ci w tools/check (jednorazowo, wymaga internetu)');
+  if (!pw) throw new Error('playwright-core missing: run npm ci in tools/check (once, needs internet)');
   return pw.chromium.launch({ args: ['--no-sandbox'] });
 }
-// Prawdziwy telefon (iPhone 13): bez UA/isMobile/hasTouch Wix i Webnode serwują układ desktopowy i dają fałszywy scroll.
+// A real phone (iPhone 13): without UA/isMobile/hasTouch, Wix and Webnode serve the desktop layout and give a false scroll.
 const PHONE = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1', isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 export async function mobileProbe(browser, url, width = 390) {
-  // Arkusz CSS, który się nie wczytał, daje stronę bez stylów (fałszywe, szerokie scrollWidth): powtarzamy raz, potem null zamiast zgadywania.
+  // A CSS stylesheet that failed to load gives an unstyled page (false, wide scrollWidth): retry once, then null instead of guessing.
   let r;
   for (let i = 0; i < 2; i++) { r = await mobileProbeOnce(browser, url, width); if (!r.css_failed) break; }
-  if (r.css_failed) return { h_scroll: null, scrollWidth: null, mobile_error: 'arkusz CSS się nie wczytał' };
+  if (r.css_failed) return { h_scroll: null, scrollWidth: null, mobile_error: 'CSS stylesheet failed to load' };
   delete r.css_failed;
   return r;
 }
@@ -465,7 +466,7 @@ async function mobileProbeOnce(browser, url, width) {
   try {
     const page = await ctx.newPage();
     let cssFailed = false;
-    // tylko CSS z tej samej witryny: zewnętrzne (np. Google Fonts) nie zmieniają układu, a bywają blokowane
+    // only same-site CSS: external ones (e.g. Google Fonts) do not change the layout and are sometimes blocked
     const own = (u) => new URL(u).hostname.replace(/^www\./, '') === new URL(url).hostname.replace(/^www\./, '');
     page.on('requestfailed', (q) => { if (q.resourceType() === 'stylesheet' && own(q.url())) cssFailed = true; });
     page.on('response', (x) => { if (x.request().resourceType() === 'stylesheet' && own(x.url()) && x.status() >= 400) cssFailed = true; });
@@ -474,9 +475,9 @@ async function mobileProbeOnce(browser, url, width) {
     await page.waitForTimeout(700);
     const m = await page.evaluate(() => {
       const de = document.documentElement;
-      // realny scroll = viewport da się przesunąć w bok; body.scrollWidth bywa większe, gdy html przycina nadmiar (fałszywy alarm)
+      // real scroll = the viewport can be moved sideways; body.scrollWidth may be larger when html clips the overflow (false alarm)
       window.scrollTo(100, 0);
-      // overflow-x viewportu (html, a gdy visible: body) hidden/clip przepuszcza scrollTo z kodu, ale użytkownik nie przesunie strony
+      // viewport overflow-x (html, or body when visible) hidden/clip lets scrollTo from code through, but the user cannot move the page
       const vox = getComputedStyle(de).overflowX !== 'visible' ? getComputedStyle(de).overflowX : (document.body ? getComputedStyle(document.body).overflowX : 'visible');
       const real = window.scrollX > 0 && vox !== 'hidden' && vox !== 'clip', sw = de.scrollWidth, cw = de.clientWidth;
       window.scrollTo(0, 0);
@@ -491,12 +492,12 @@ async function mobileProbeOnce(browser, url, width) {
   } finally { await ctx.close(); }
 }
 
-// Zrzuty pierwszego ekranu (1280x800 i 390x844) do outDir; błąd jednego URL-a nie rzuca, tylko daje ok:false.
-// shortcut: nazwa pliku = sam host, więc dwa URL-e z tego samego hosta w jednym wywołaniu nadpiszą sobie zrzuty.
+// First-screen screenshots (1280x800 and 390x844) into outDir; an error on one URL does not throw, it just gives ok:false.
+// shortcut: file name = host only, so two URLs from the same host in one call overwrite each other's screenshots.
 export const SHOT_VIEWPORTS = [{ width: 1280, height: 800 }, { width: 390, height: 844 }];
 export async function shotUrl(browser, raw, outDir, timeout = 20000) {
   const url = normalizeUrl(raw);
-  if (!url) return { url: raw, ok: false, files: [], title: null, error: 'nieprawidłowy URL' };
+  if (!url) return { url: raw, ok: false, files: [], title: null, error: 'invalid URL' };
   const base = hostOf(url).replace(/[^a-z0-9.-]/g, '_');
   const files = []; let title = null; let timer;
   const work = (async () => {
@@ -522,7 +523,7 @@ export async function shotUrl(browser, raw, outDir, timeout = 20000) {
   finally { clearTimeout(timer); }
 }
 
-// Render strony SPA w Chromium: zwraca DOM po wykonaniu JS (bez klikania; linki z menu są w DOM jako <a>).
+// Renders an SPA page in Chromium: returns the DOM after JS has run (no clicking; menu links are in the DOM as <a>).
 const RENDER_TIMEOUT_MS = +(process.env.SCOUT_RENDER_TIMEOUT_MS ?? 10000);
 export async function renderPage(browser, url, timeout = RENDER_TIMEOUT_MS) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, ignoreHTTPSErrors: true });
@@ -532,7 +533,7 @@ export async function renderPage(browser, url, timeout = RENDER_TIMEOUT_MS) {
     await page.route('**/*', (r) => (['image', 'media', 'font', 'websocket'].includes(r.request().resourceType()) ? r.abort() : r.continue()));
     const work = (async () => {
       const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
-      // Czekamy, aż aplikacja wstawi linki albo tekst, potem krótko na dociągnięte dane.
+      // Wait until the app inserts links or text, then briefly for late data.
       await page.waitForFunction(() => document.querySelectorAll('a[href]').length > 0 || (document.body && document.body.innerText.trim().length > 40), null, { timeout: Math.min(timeout, 6000) }).catch(() => {});
       await page.waitForLoadState('networkidle', { timeout: 1500 }).catch(() => {});
       return { html: await page.content(), url: page.url(), status: resp ? resp.status() : 0 };
@@ -574,10 +575,10 @@ export async function geocode(place, { cache = true } = {}) {
   const url = `${NOMINATIM}?q=${encodeURIComponent(place)}&format=jsonv2&limit=1&countrycodes=pl&accept-language=pl`;
   let res;
   try { res = await httpGet(url, { headers: { 'user-agent': UA, accept: 'application/json' }, timeout: 20000 }); }
-  catch (e) { throw new ScoutError(`Nominatim niedostępny (${errCode(e)}); podaj --lat i --lon`); }
-  if (res.status !== 200) throw new ScoutError(`Nominatim zwrócił HTTP ${res.status}; podaj --lat i --lon`);
+  catch (e) { throw new ScoutError(`Nominatim unavailable (${errCode(e)}); pass --lat and --lon`); }
+  if (res.status !== 200) throw new ScoutError(`Nominatim returned HTTP ${res.status}; pass --lat and --lon`);
   const j = JSON.parse(res.body.toString('utf8'));
-  if (!j.length) throw new ScoutError(`Nominatim nie znalazł miejscowości "${place}"; podaj --lat i --lon`);
+  if (!j.length) throw new ScoutError(`Nominatim did not find the place "${place}"; pass --lat and --lon`);
   const out = { lat: +j[0].lat, lon: +j[0].lon, display: j[0].display_name };
   cachePut(key, out);
   return out;
@@ -603,17 +604,17 @@ export async function overpass(query, { cache = true, log = () => {} } = {}) {
       try {
         const res = await httpGet(mirror, { method: 'POST', body: 'data=' + encodeURIComponent(query), timeout: +(process.env.SCOUT_OVERPASS_TIMEOUT_MS ?? 45000), maxBytes: 30_000_000, headers: { 'user-agent': UA, 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' } });
         if (res.status !== 200) { failures.push(`${host}: HTTP ${res.status}`); continue; }
-        let data; try { data = JSON.parse(res.body.toString('utf8')); } catch { failures.push(`${host}: odpowiedź nie jest JSON`); continue; }
+        let data; try { data = JSON.parse(res.body.toString('utf8')); } catch { failures.push(`${host}: response is not JSON`); continue; }
         if (data.remark && /runtime error|timed out|out of memory/i.test(data.remark)) { failures.push(`${host}: ${data.remark.slice(0, 80)}`); continue; }
-        if (!Array.isArray(data.elements)) { failures.push(`${host}: brak elements`); continue; }
+        if (!Array.isArray(data.elements)) { failures.push(`${host}: no elements`); continue; }
         cachePut(key, data);
-        if (failures.length) log(`mirrory z błędem przed sukcesem: ${failures.join('; ')}`);
+        if (failures.length) log(`mirrors that failed before success: ${failures.join('; ')}`);
         return { data, mirror: host, failures };
       } catch (e) { failures.push(`${host}: ${errCode(e)}`); }
     }
     if (round < 2) await sleep(BACKOFF_MS * 2 ** round);
   }
-  throw new ScoutError(`Overpass niedostępny na wszystkich mirrorach (${OVERPASS_MIRRORS.length}, do 3 rund, budżet czasu 300 s). Błędy: ${failures.slice(-OVERPASS_MIRRORS.length * 2).join('; ')}. Spróbuj później; "scout check" działa niezależnie od Overpass.`);
+  throw new ScoutError(`Overpass unavailable on all mirrors (${OVERPASS_MIRRORS.length}, up to 3 rounds, time budget 300 s). Errors: ${failures.slice(-OVERPASS_MIRRORS.length * 2).join('; ')}. Try later; "scout check" works independently of Overpass.`);
 }
 
 const firstOf = (t, ...keys) => { for (const k of keys) if (t[k]) return String(t[k]).split(';')[0].trim(); return null; };
@@ -639,7 +640,7 @@ export function elementsToFirms(elements, { lat, lon, radiusKm }) {
       osm_url: `https://www.openstreetmap.org/${el.type}/${el.id}`, _lat: c.lat, _lon: c.lon,
     });
   }
-  // duplikaty (ten sam podmiot jako węzeł i obrys): ta sama nazwa w promieniu 150 m
+  // duplicates (same business as a node and an outline): same name within 150 m
   out.sort((a, b) => a.distance_km - b.distance_km);
   const keep = [];
   for (const f of out) {
@@ -653,10 +654,10 @@ export function elementsToFirms(elements, { lat, lon, radiusKm }) {
 
 export async function findFirms({ category, near, lat, lon, radius = 20000, limit = 30, cache = true, log = () => {} }) {
   const cat = resolveCategory(category);
-  if (!cat) throw new ScoutError(`nieznana kategoria "${category}"; zobacz: scout find --list-categories`);
+  if (!cat) throw new ScoutError(`unknown category "${category}"; see: scout find --list-categories`);
   let center;
-  if (lat != null && lon != null) center = { lat: +lat, lon: +lon, display: 'podane --lat/--lon' };
-  else { if (!near) throw new ScoutError('podaj --near "<miejscowość>" albo --lat i --lon'); center = await geocode(near, { cache }); }
+  if (lat != null && lon != null) center = { lat: +lat, lon: +lon, display: 'given --lat/--lon' };
+  else { if (!near) throw new ScoutError('pass --near "<place>" or --lat and --lon'); center = await geocode(near, { cache }); }
   const q = buildOverpassQuery(cat.selectors, center.lat, center.lon, radius);
   const { data, mirror } = await overpass(q, { cache, log });
   const all = elementsToFirms(data.elements, { lat: center.lat, lon: center.lon, radiusKm: radius / 1000 });

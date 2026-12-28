@@ -1,66 +1,66 @@
 #!/usr/bin/env python3
-"""followup <slug> [--podglad]: jeden draft follow-upu (bez modelu, nic nie wysyła, nie tworzy zadań).
-Pisze firmy/<slug>-followup.txt i firmy/<slug>-followup.env, potem send-mail.sh --dry-run.
---podglad: tylko wypisuje treść i sprawdza warunki, nic nie zapisuje (działa przed akceptacją wzorca przez właściciela).
-Warunki (kod 1 przy każdym niespełnionym): wzorzec zatwierdzony w mail.md, firma wysłana, brak wcześniejszego follow-upu,
-brak odpowiedzi/odbicia/wpisu w do-not-contact.csv, minimum 7 dni od wysyłki, demo opublikowane i niewygasłe."""
+"""followup <slug> [--preview]: one follow-up draft (no model, sends nothing, creates no tasks).
+Writes businesses/<slug>-followup.txt and businesses/<slug>-followup.env, then send-mail.sh --dry-run.
+--preview: only prints the text and checks the conditions, writes nothing (works before the owner approves the template).
+Conditions (exit code 1 on any unmet one): template approved in mail.md, business was mailed, no earlier follow-up,
+no reply/bounce/entry in do-not-contact.csv, at least 7 days since sending, demo published and not expired."""
 import os, re, subprocess, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "feedback"))
 import fblib as F
-DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # jedno miejsce: lib/demo_base
+DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # one place: lib/demo_base
 
 SEND = os.environ.get("FB_SEND", os.path.expanduser("~/.hermes/profiles/mailer/mail/send-mail.sh"))
 def die(msg): print("FOLLOWUP FAIL:", msg); sys.exit(1)
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
-if len(args) != 1: die("użycie: followup <slug> [--podglad]")
-slug, preview = args[0], "--podglad" in sys.argv
+if len(args) != 1: die("usage: followup <slug> [--preview]")
+slug, preview = args[0], "--preview" in sys.argv
 
 mailmd = open(f"{F.WIKI}/mail.md", encoding="utf-8").read()
 sec = re.search(r"^## Follow-up\n(.*?)(?=^## |\Z)", mailmd, re.S | re.M)
-if not preview and not (sec and re.search(r"^Status: zatwierdzony", sec.group(1), re.M)):
-    die("wzorzec w mail.md (sekcja Follow-up) nie ma linii 'Status: zatwierdzony' (akceptacja właściciela); --podglad działa bez niej")
-base = f"{F.WIKI}/firmy/{slug}"
-if os.path.exists(f"{base}-followup.txt"): die("follow-up dla tej firmy już istnieje (maks. 1)")
+if not preview and not (sec and re.search(r"^Status: approved", sec.group(1), re.M)):
+    die("the template in mail.md (section Follow-up) has no 'Status: approved' line (owner's approval); --preview works without it")
+base = f"{F.WIKI}/businesses/{slug}"
+if os.path.exists(f"{base}-followup.txt"): die("a follow-up for this business already exists (max. 1)")
 
 firms, _ = F.load_firms()
-if slug not in firms: die("brak wysyłki do tej firmy w sent-log")
+if slug not in firms: die("nothing sent to this business in the sent log")
 ms = firms[slug]["mails"]
 try: senders = F.inbox_senders()
-except Exception as e: die(f"skrzynka nieczytelna, nie wiem czy jest odpowiedź: {e}")
-if F.replied(ms, senders): die("firma odpowiedziała")
-ok = [m for m in ms if m["deliv"] != "odbity"]
-if not ok: die("wszystkie maile do firmy odbite")
+except Exception as e: die(f"mailbox unreadable, cannot tell whether there is a reply: {e}")
+if F.replied(ms, senders): die("the business replied")
+ok = [m for m in ms if m["deliv"] != "bounced"]
+if not ok: die("all mails to the business bounced")
 m = max(ok, key=lambda m: m["ts"])
-if F.dnc(m["to"]): die(f"{m['to']} na liście do-not-contact")
+if F.dnc(m["to"]): die(f"{m['to']} is on the do-not-contact list")
 sent = F.datetime.date.fromisoformat(m["ts"][:10])
-if (F.today() - sent).days < 7: die(f"minęło {(F.today() - sent).days} dni od wysyłki {sent}, trzeba 7")
+if (F.today() - sent).days < 7: die(f"{(F.today() - sent).days} days since sending on {sent}, 7 required")
 mf = F.manifest(slug)
-if not mf: die("brak opublikowanego dema w manifest.tsv")
+if not mf: die("no published demo in manifest.tsv")
 token, exp = mf
-if F.today() > exp: die(f"demo wygasło {exp}")
+if F.today() > exp: die(f"demo expired {exp}")
 
 orig = open(f"{base}-mail.txt", encoding="utf-8").read() if os.path.exists(f"{base}-mail.txt") else ""
-nm = re.search(r"Nowa strona dla (.+?) – gotowy", orig) or re.search(r"Adres znalazłem na publicznej stronie firmy (.+?) \(", orig)
-if not nm: die("nie ustalę nazwy firmy z firmy/<slug>-mail.txt")
+nm = re.search(r"New website for (.+?) – preview", orig) or re.search(r"I found the address on the public website of (.+?) \(", orig)
+if not nm: die("cannot determine the business name from businesses/<slug>-mail.txt")
 name, url = nm.group(1), f"{DEMO_BASE}/demo/{token}/"
-subject = f"Nowa strona dla {name} – podgląd nadal dostępny"
-body = f"""Dzień dobry,
+subject = f"New website for {name} – preview still available"
+body = f"""Hello,
 
-Piszę w nawiązaniu do mojej wiadomości z {F.pl_date(sent)}. Przygotowany dla {name} podgląd nowej strony jest nadal dostępny:
+I am following up on my message of {F.long_date(sent)}. The preview of the new website prepared for {name} is still available:
 
 {url}
 
-Zniknie sam {F.pl_date(exp)}. Jeśli chcą Państwo go obejrzeć, nic więcej nie trzeba robić, a w razie pytań wystarczy odpisać na tego maila.
+It will disappear by itself on {F.long_date(exp)}. If you would like to look at it, there is nothing else you need to do, and if you have questions, just reply to this mail.
 
-Jeśli temat jest niepotrzebny, proszę o krótkie „nie, dziękuję”, a nie będę się już odzywać.
+If this is of no interest, please send a short “no, thank you” and I will not write again.
 
-Pozdrawiam,
-Imię Nazwisko
+Kind regards,
+First Last
 """
-if preview: print(f"Do: {m['to']}\nTemat: {subject}\n\n{body}PODGLĄD: nic nie zapisano"); sys.exit(0)
+if preview: print(f"To: {m['to']}\nSubject: {subject}\n\n{body}PREVIEW: nothing was written"); sys.exit(0)
 open(f"{base}-followup.txt", "w", encoding="utf-8").write(body)
 open(f"{base}-followup.env", "w", encoding="utf-8").write(f'TO="{m["to"]}"\nSUBJECT="{subject}"\nDEMO="{url}"\nEXPIRES="{exp}"\n')
 r = subprocess.run([SEND, "--dry-run", "outreach", m["to"], subject, f"{base}-followup.txt"], capture_output=True, text=True)
 if r.returncode: die("dry-run: " + (r.stdout + r.stderr)[-300:])
-print(f"FOLLOWUP OK\nDo: {m['to']}\nTemat: {subject}\nDemo: {url} (wygasa {exp})\nDry-run: OK\nPlik: {base}-followup.txt")
+print(f"FOLLOWUP OK\nTo: {m['to']}\nSubject: {subject}\nDemo: {url} (expires {exp})\nDry-run: OK\nFile: {base}-followup.txt")
