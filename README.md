@@ -1,4 +1,4 @@
-# local-web-redesign-tools
+# Facelift Crew
 
 A personal project: a multi-agent pipeline that prepares website redesign demos for local businesses, drafts the outreach mail and tracks what happens next.
 This repo holds the agent roles, the orchestration rules and the deterministic tools. Steps that do not need a language model were moved into scripts.
