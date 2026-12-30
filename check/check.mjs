@@ -6,6 +6,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import '../lib/browsers.mjs'; // must stay above playwright-core
 import { chromium } from 'playwright-core';
 import { probe, scrollThrough } from './probe.mjs';
 import { L } from '../lib/locale.mjs';

@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { L } from '../lib/locale.mjs';
 import { SENDER_EMAIL } from '../lib/config.mjs';
+import '../lib/browsers.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CONTACT_EMAIL = SENDER_EMAIL;

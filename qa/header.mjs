@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { L } from '../lib/locale.mjs';
+import '../lib/browsers.mjs';
 
 const CHECK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'check');
 export const NARROW = [320, 360, 390, 430, 768];

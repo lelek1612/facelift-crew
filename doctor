@@ -60,8 +60,8 @@ check(all(config.get("pricing", k) for k in ("once", "setup", "monthly")), "pric
 for d, pkg in (("check", "playwright-core"), ("check", "lighthouse"), ("photos", "sharp")):
     check(os.path.isdir(os.path.join(REPO, d, "node_modules", pkg)), f"{d}/node_modules/{pkg}", f"run: cd {d} && npm ci")
 if os.path.isdir(os.path.join(REPO, "check", "node_modules", "playwright-core")):
-    rc, text = out(["node", "-e", f"require('{REPO}/check/node_modules/playwright-core').chromium.launch({{args:['--no-sandbox']}}).then(b=>b.close())"])
-    check(rc == 0, "Chromium starts", "run: cd check && npx playwright-core install --with-deps chromium")
+    rc, text = out(["node", "--import", f"{REPO}/lib/browsers.mjs", "-e", f"require('{REPO}/check/node_modules/playwright-core').chromium.launch({{args:['--no-sandbox']}}).then(b=>b.close())"])
+    check(rc == 0, "Chromium starts", "run ./install; if system libraries are missing, a person with root runs: cd check && sudo npx playwright-core install-deps chromium")
 check(os.path.exists(os.path.join(REPO, "check", "pii-patterns.txt")), "check/pii-patterns.txt", "run ./install")
 
 check(os.path.isfile(os.path.join(config.DATA, "design-guidelines.md")) and os.path.isdir(os.path.join(config.DATA, ".git")), "data directory", "run ./install")

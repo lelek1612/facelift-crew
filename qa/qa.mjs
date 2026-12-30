@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { headerCheck, NARROW } from './header.mjs';
 import { L } from '../lib/locale.mjs';
+import '../lib/browsers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECK = path.join(HERE, '..', 'check');

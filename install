@@ -92,7 +92,7 @@ def node_deps():
     for d in ("check", "photos"):
         if not os.path.isdir(os.path.join(REPO, d, "node_modules")):
             run(["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"], cwd=os.path.join(REPO, d))
-    run(["npx", "--no-install", "playwright-core", "install", "chromium"], cwd=os.path.join(REPO, "check"))
+    run(["node", "--import", "../lib/browsers.mjs", "node_modules/playwright-core/cli.js", "install", "chromium"], cwd=os.path.join(REPO, "check"))
 
 
 def profiles():

@@ -18,6 +18,7 @@ Nothing here sends mail or publishes a demo. Run everything from the repository 
 - Linux with [Hermes](https://hermes-agent.nousresearch.com/docs) installed and on `PATH`; Hermes must run on the machine that serves the demos.
 - Python ≥ 3.11, Node ≥ 22 with npm, git, curl, `dig` (`dnsutils` / `bind-utils`).
 - Internet access; about 500 MB for Chromium and Node modules.
+- System libraries for Chromium (a bare server or container image lacks them). Installing them needs a person with root: after step 3, `cd check && sudo npx playwright-core install-deps chromium` (Debian/Ubuntu; without `sudo` when already root).
 - A model subscription logged in to Hermes, a domain, a web server with TLS (example: Caddy), a mailbox with SMTP.
 - In a container: start it with `--init` and at least `--shm-size=1g` (Chromium and Lighthouse fail or hang with the Docker default of 64 MB and no init process).
 - The domain's SPF/DKIM/DMARC are set up by whoever runs the mailbox; this repository does not check them.
@@ -38,7 +39,7 @@ The agents use a subscription that is already logged in to Hermes: Claude (OAuth
    - Exit 2 `REFUSED` = profiles with these names already exist. **Ask the user**: set `profiles.prefix` (recommended), or with their explicit consent `./install --overwrite-profiles` (the old `SOUL.md` is saved as `SOUL.md.before-facelift-crew`; models are changed).
    - Exit 3 = everything is installed but there is no usable subscription: the message says what to do; then run `./install` again.
    - A `FAIL` line: fix the cause and run `./install` again.
-4. If Chromium does not start, the user runs `cd check && sudo npx playwright-core install-deps chromium`.
+4. If Chromium does not start, system libraries are missing: ask the user to run `cd check && sudo npx playwright-core install-deps chromium` (see Requirements). The browser itself needs no setting: the tools find it even when a worker's `HOME` is its profile directory (`PLAYWRIGHT_BROWSERS_PATH`, if set, wins).
 5. Web server (the user's consent is needed before touching a running server):
    `DEMO_DOMAIN=<domain> DEMO_WEBROOT=$PWD/data/public caddy run --config deploy/Caddyfile` (or copy the rules into their server: `/demo/<24 hex>/` static with `X-Robots-Tag: noindex`, no listing; `/unsubscribe/*` to `127.0.0.1:8089`). The web server user must be able to read `data/public`.
 6. Unsubscribe service: `deploy/unsubscribe.service`.
@@ -55,7 +56,7 @@ python3 publish/local-server 8000                                      # demos, 
 python3 unsubscribe/unsubscribe.py                                     # the unsubscribe service on 8089
 python3 -m http.server 8081 --bind 127.0.0.1 -d examples/mock-site     # a made-up business website
 ```
-Then use the slug `example-bakery`, name `Example Bakery`, URL `http://127.0.0.1:8081/`. The business is made up, so give `chain/chain` a public address for the map, e.g. `--address "Trafalgar Square, London"`.
+Then use the slug `example-bakery`, name `Example Bakery`, URL `http://127.0.0.1:8081/`. The business is made up; its page gives a public square as the address so that the map works. Give `chain/chain` the same address: `--address "Trafalgar Square, London"`.
 
 `python3 tests/test_v1.py` does the same with its own stubs.
 

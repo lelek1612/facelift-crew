@@ -108,6 +108,28 @@ url = f"{DEMO_BASE}/demo/{token}/"
 
 photos = subprocess.run(["grep", "-rlq", "PHOTO-FROM-BUSINESS-SITE", f"{REPO}/{slug}-v1"], capture_output=True).returncode == 0
 photo_sentence = " The photos in the preview come from your current website and will disappear together with it." if photos else ""
+def demo_parts():
+    """(map, form, descriptions) really present in the published demo: the mail must not promise anything else."""
+    has_map = has_form = False; described = []
+    for root, _, files in os.walk(os.path.join(config.WEBROOT, "demo", token)):
+        for f in files:
+            if not f.endswith(".html"): continue
+            page = re.sub(r"<!--.*?-->", "", open(os.path.join(root, f), encoding="utf-8", errors="replace").read(), flags=re.S)
+            has_form = has_form or bool(re.search(r"<form\b", page, re.I))
+            described.append(bool(re.search(r"""<meta\s[^>]*name=["']description["'][^>]*content=["'][^"']""", page, re.I)))
+            for tag in re.findall(r"<img\b[^>]*>", page, re.I):  # same naming rule as qa's map check
+                src = (re.search(r'\bsrc\s*=\s*"([^"]*)"', tag) or [None, ""])[1]
+                named = re.search(r'\balt\s*=\s*"\s*(?:mapa|map\b)', tag, re.I) or re.match(r"mapa|map[-_.]", os.path.basename(src), re.I)
+                if named and os.path.isfile(os.path.join(root, src)): has_map = True
+    return has_map, has_form, bool(described) and all(described)
+
+has_map, has_form, has_desc = demo_parts()
+extras = (["a contact form (a demo one in the preview)"] if has_form else []) + (["a map with directions"] if has_map else [])
+works = "looks good on a phone, loads fast, has " + " and ".join(extras) if extras else "looks good on a phone and loads fast"
+also = f" There is also {' and '.join(reversed(extras))}." if extras else ""
+seo = "structure, titles, descriptions" if has_desc else "structure, titles"
+titles = "page titles and descriptions" if has_desc else "page titles"
+
 def short_name():
     m = re.search(r"Short name for subject:\s*(.+)", facts)
     n = m.group(1).strip() if m else re.split(r" - | – |,", name)[0].strip()
@@ -148,7 +170,7 @@ my name is {SENDER}, I build websites and web applications. I found the address 
 
 {url}?src=a
 
-It is a working website: it looks good on a phone, loads fast, has a contact form (a demo one in the preview) and a map with directions. It is also prepared for search engines (structure, titles, descriptions).{photo_sentence}
+It is a working website: it {works}. It is also prepared for search engines ({seo}).{photo_sentence}
 
 {cert_txt}{"Your options:" + chr(10) + OPTIONS_TXT + chr(10) if OPTIONS else ""}The preview is free and without obligation. If you don't get in touch, it will disappear by itself on {expires} and I will not chase you. If you don't need it, just reply “no, thank you”.
 
@@ -166,7 +188,7 @@ my name is {SENDER}, I build websites and web applications. I found the address 
 
 {url}?src=b
 
-On the visibility side: a clear structure, page titles and descriptions for search engines, fast loading and a good look on a phone. There is also a map with directions and a contact form (a demo one in the preview).{photo_sentence}
+On the visibility side: a clear structure, {titles} for search engines, fast loading and a good look on a phone.{also}{photo_sentence}
 
 {insert}
 
