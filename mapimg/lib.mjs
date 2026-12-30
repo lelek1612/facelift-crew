@@ -125,6 +125,7 @@ export async function geocode(address, { fetchImpl = fetch, cacheDir = defaultCa
       let res;
       try { res = await fetchImpl(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20000) }); }
       catch (e) { throw new MapError(`Nominatim does not respond: ${e.message}`); }
+      if (res.status === 403) throw new MapError(`Nominatim HTTP 403: OpenStreetMap refused the request. It blocks placeholder contact addresses (such as @example.org) in the User-Agent "${UA}": set sender.email in config.toml to a real address`);
       if (!res.ok) throw new MapError(`Nominatim HTTP ${res.status} (not retrying; OSM policy)`);
       const data = await res.json();
       entry = data[0] ? { lat: Number(data[0].lat), lon: Number(data[0].lon), display_name: data[0].display_name, type: data[0].addresstype || data[0].type } : { miss: true };

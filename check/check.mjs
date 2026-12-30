@@ -20,6 +20,14 @@ const MOBILE = [320, 360, 390];
 const CONTRAST_WIDTHS = [390, 1280];
 const SHOT_WIDTHS = [390, 1280];
 const LH_MIN = 90;
+// A hung Chrome (small /dev/shm, no init process) must end in an error, not wait for ever.
+const LH_TIMEOUT_S = Number(process.env.CHECK_LH_TIMEOUT_S) || 90; // one Lighthouse run
+const CHECK_TIMEOUT_S = Number(process.env.CHECK_TIMEOUT_S) || 600; // the whole check
+const running = {};
+const within = (s, promise) => {
+  let t;
+  return Promise.race([promise, new Promise((_, no) => { t = setTimeout(() => no(new Error(`timed out after ${s} s (see check/README.md, containers)`)), s * 1000); })]).finally(() => clearTimeout(t));
+};
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -98,6 +106,11 @@ async function main() {
     console.log('Usage: check/check <demo-dir> [--url http://127.0.0.1:PORT/] [--out results-dir] [--no-lighthouse] [--pii file]');
     process.exit(args.help ? 0 : 2);
   }
+  setTimeout(() => {
+    console.error(`check: error: timed out after ${CHECK_TIMEOUT_S} s (see check/README.md, containers)`);
+    running.chrome?.process?.kill('SIGKILL');
+    process.exit(2);
+  }, CHECK_TIMEOUT_S * 1000).unref();
   const root = path.resolve(args.dir);
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error('Demo directory not found: ' + root);
   const outDir = path.resolve(args.out || `check-result-${path.basename(root)}`);
@@ -131,7 +144,7 @@ async function main() {
   const checks = Object.values(C);
 
   // ----- browser -----
-  const browser = await chromium.launch({ args: ['--no-sandbox'] });
+  const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const data = {}; // data[page][width] = probe result
   const events = { external: new Map(), console: new Map(), warnings: new Map(), bad: new Map(), pageErrors: new Map(), failed: new Map() };
   const shots = [];
@@ -476,7 +489,8 @@ async function main() {
     try {
       const { launch } = await import('chrome-launcher');
       const lh = (await import('lighthouse')).default;
-      chrome = await launch({ chromePath: chromium.executablePath(), chromeFlags: ['--headless=new', '--no-sandbox', '--disable-gpu'], logLevel: 'silent' });
+      chrome = await launch({ chromePath: chromium.executablePath(), chromeFlags: ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'], logLevel: 'silent' });
+      running.chrome = chrome;
       const noindex = hasNoindex(data[mainPage][1280].meta.robots, xRobots[mainPage]);
       // A demo must be noindex (meta or header) and the is-crawlable audit would penalise SEO for something intentional, so skip it then.
       const config = noindex ? { extends: 'lighthouse:default', settings: { skipAudits: ['is-crawlable'] } } : undefined;
@@ -488,7 +502,7 @@ async function main() {
       for (let i = 0; i < 3; i++) {
         // Measurement noise under load: before a retry, wait up to 60 s for the load to drop.
         if (i > 0 && !fake) for (let t = 0; t < 12 && os.loadavg()[0] > cores / 2; t++) await new Promise((res) => setTimeout(res, 5000));
-        const r = await lh(pageUrl(mainPage), { port: chrome.port, output: 'json', logLevel: 'silent', onlyCategories: ['performance', 'accessibility', 'best-practices', 'seo'] }, config);
+        const r = await within(LH_TIMEOUT_S, lh(pageUrl(mainPage), { port: chrome.port, output: 'json', logLevel: 'silent', onlyCategories: ['performance', 'accessibility', 'best-practices', 'seo'] }, config));
         const perf = fake && fake[i] !== undefined ? fake[i] : score(r.lhr, 'performance');
         runs.push({ lhr: r.lhr, perf });
         if (perf !== null && perf >= LH_MIN) break;

@@ -4,7 +4,7 @@
 Idempotent setup on this machine: config.toml, data directory, Node dependencies, Hermes profiles with SOUL.md,
 third-party skills and the kanban board. Nothing is sent or published.
 Profiles that exist and were not created by this installer are never touched without --overwrite-profiles.
-Exit codes: 0 ok, 1 a step failed (see FAIL lines), 2 refused."""
+Exit codes: 0 ok, 1 a step failed (see FAIL lines), 2 refused, 3 everything installed but no usable model subscription."""
 import hashlib, os, shutil, subprocess, sys, tempfile
 
 REPO = os.path.dirname(os.path.realpath(__file__))
@@ -14,9 +14,11 @@ if not os.path.exists(os.environ.get("FACELIFT_CONFIG") or os.path.join(REPO, "c
     print("created config.toml from the example: fill it in, then run ./doctor")
 import config
 import skills
+import subscription
 
 MARKER = ".facelift-crew"  # in a profile directory: sha256 of the SOUL.md this installer wrote
 failed = []
+chosen = None  # model provider for new profiles; None = no usable login
 
 
 def run(cmd, **kw):
@@ -107,7 +109,9 @@ def profile(role):
     name, d = config.profile(role), profile_dir(config.profile(role))
     existed = os.path.isdir(d)
     if not existed:
-        run(["hermes", "profile", "create", name, "--no-alias"])
+        # from the default profile (its logins are shared); --no-credentials keeps its API keys out of the new profile
+        keys = [] if subscription.auth_mode() == "api-key" else ["--no-credentials"]
+        run(["hermes", "-p", "default", "profile", "create", name, "--no-alias", *keys])
     marker, soul_path, new = os.path.join(d, MARKER), os.path.join(d, "SOUL.md"), soul(role)
     old = open(soul_path, encoding="utf-8").read() if os.path.exists(soul_path) else ""
     ours = open(marker).read().strip() if os.path.exists(marker) else ""
@@ -124,13 +128,23 @@ def profile(role):
     elif not ours:
         with open(marker, "w") as f:
             f.write(sha(new))
-    # models are set on creation (or takeover) only, so later manual choices survive re-runs
-    if not ours:
-        tier = {"designer": "design", "reviewer": "review", "orchestrator": "review"}.get(role, "light")
-        default = "claude-haiku-5-5" if tier == "light" else "claude-sonnet-5-5"
-        run(["hermes", "-p", name, "config", "set", "model.provider", config.get("models", "provider", "anthropic")])
-        run(["hermes", "-p", name, "config", "set", "model.default", config.get("models", tier, default)])
-    return note
+    # models are set once, so later manual choices survive re-runs; "pending" = no usable login at that time
+    pending = os.path.join(d, ".facelift-crew-nomodel")
+    if not ours or os.path.exists(pending):
+        if chosen:
+            tier = {"designer": "design", "reviewer": "review", "orchestrator": "review"}.get(role, "light")
+            run(["hermes", "-p", name, "config", "set", "model.provider", chosen])
+            run(["hermes", "-p", name, "config", "set", "model.default", subscription.models(chosen)[tier]])
+            if os.path.exists(pending):
+                os.remove(pending)
+        else:
+            open(pending, "w").close()
+    if not chosen:
+        return ", ".join(filter(None, (note, "no model set")))
+    provider, why = subscription.check_profile(name)
+    if why:
+        raise RuntimeError(why)
+    return ", ".join(filter(None, (note, f"sees the {provider} login")))
 
 
 def skill(role, name):
@@ -157,6 +171,13 @@ def main():
         print("FAIL hermes is not on PATH: install Hermes first (see INSTALL.md)")
         return 1
     profiles()
+    global chosen
+    try:
+        chosen, why = subscription.select()
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        chosen, why = None, str(e)
+    kind = "API key (models.auth = api-key, billed per use)" if subscription.auth_mode() == "api-key" else "subscription"
+    print(f"ok   model {kind}: {chosen}" if chosen else f"FAIL model subscription: {why}")
     step("data directory", data_dir)
     if "--skip-deps" not in sys.argv:
         step("node dependencies and Chromium", node_deps)
@@ -167,8 +188,14 @@ def main():
             for name in names:
                 step(f"skill {name} -> {config.profile(role)}", lambda: skill(role, name))
     step(f"kanban board {config.BOARD}", board)
-    print(f"\n{len(failed)} step(s) failed" if failed else "\nInstall finished. Next: ./doctor")
-    return 1 if failed else 0
+    if failed:
+        print(f"\n{len(failed)} step(s) failed")
+        return 1
+    if not chosen:
+        print(f"\nInstalled, but the agents have no model: {why}\nThen run ./install again.")
+        return 3
+    print("\nInstall finished. Next: ./doctor")
+    return 0
 
 
 if __name__ == "__main__":

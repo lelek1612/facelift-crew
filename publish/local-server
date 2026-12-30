@@ -1,14 +1,46 @@
 #!/usr/bin/env python3
-"""local-server [port]: serves <webroot>/demo/<token>/ with X-Robots-Tag noindex on 127.0.0.1.
+"""local-server [port]: serves <webroot>/demo/<token>/ with X-Robots-Tag noindex on 127.0.0.1 and forwards
+/unsubscribe/* to unsubscribe/unsubscribe.py (port UNSUBSCRIBE_PORT, default 8089), like deploy/Caddyfile.
 For trying the pipeline without a domain (set server.domain = "http://127.0.0.1:8000"). Production: deploy/Caddyfile."""
-import functools, os, re, sys
+import functools, os, re, sys, urllib.error, urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 import config
 
 
+UNSUBSCRIBE = f"http://127.0.0.1:{os.environ.get('UNSUBSCRIBE_PORT', '8089')}"
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through an HTTP proxy
+
+
 class H(SimpleHTTPRequestHandler):
+    def forward(self, data=None):
+        headers = {k: v for k in ("Content-Type",) if (v := self.headers.get(k))}
+        try:
+            r = DIRECT.open(urllib.request.Request(UNSUBSCRIBE + self.path, data=data, headers=headers), timeout=90)
+        except urllib.error.HTTPError as e:
+            r = e
+        except OSError:
+            return self.send_error(502, "unsubscribe service is not running: python3 unsubscribe/unsubscribe.py")
+        with r:
+            body = r.read()
+            self.send_response(r.status)
+            for k, v in r.headers.items():
+                if k.lower() not in ("server", "date", "connection", "x-robots-tag"):
+                    self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path.startswith("/unsubscribe/"):
+            return self.forward()
+        super().do_GET()
+
+    def do_POST(self):
+        if not self.path.startswith("/unsubscribe/"):
+            return self.send_error(404)
+        self.forward(self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096)))
+
     def send_head(self):
         if not re.match(r"/demo/[0-9a-f]{24}(/|$)", self.path):
             self.send_error(404)

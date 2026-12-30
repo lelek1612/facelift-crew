@@ -9,6 +9,7 @@ import argparse, glob, json, os, sqlite3, subprocess, sys, tempfile
 REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "lib"))
 import config
+import subscription
 
 BOARD = config.BOARD
 DB = f"{config.hermes_root()}/kanban/boards/{BOARD}/kanban.db"
@@ -16,9 +17,6 @@ HERMES = os.environ.get("CHAIN_HERMES", "hermes")
 DATA = config.DATA
 DEMO_BASE = config.DEMO_BASE
 DAYS = str(config.get("server", "demo_days", 21))
-PROVIDER = config.get("models", "provider", "anthropic")
-LIGHT = ["--model", config.get("models", "light", "claude-haiku-5-5"), "--provider", PROVIDER]
-DESIGN = ["--model", config.get("models", "design", "claude-sonnet-5-5"), "--provider", PROVIDER]
 CHAT = os.environ.get("CHAIN_CHAT_ID") or str(config.get("notify", "telegram_chat_id"))
 SUB = ["--platform", "telegram", "--chat-id", CHAT, "--chat-type", "dm", "--user-id", CHAT,
        "--notifier-profile", config.profile("orchestrator"), "--delivery-mode", "wake"]
@@ -59,16 +57,33 @@ SKILLS_HALLMARK = ["--skill", "hallmark", "--skill", "design-md", "--skill", "mo
 HALLMARK_NOTE = " This design is built with the pinned `hallmark` skill (not frontend-design). In the closing comment also give the Hallmark rules that changed the look, the `sloplint` result, and every rule that could not be reconciled with design-guidelines.md or the fixed parts of the template (or: none)."
 # (key, title, role, model flags, template, extra flags)
 CARDS = [
-    ("copywriter", "{slug}: facts and copy (Copywriter)", "copywriter", LIGHT, None, []),
-    ("designer", "{slug}: demo from template (Designer)", "designer", DESIGN, DESIGNER, SKILLS),
-    ("reviewer", "{slug} v1: critique + QA (Reviewer)", "reviewer", [], REVIEWER, ["--skill", "frontend-design"]),
-    ("fix", "{slug} v1: fixes (Designer)", "designer", DESIGN, FIX, SKILLS),
-    ("verif", "{slug} v1: fix verification (Reviewer)", "reviewer", LIGHT, VERIF, []),
-    ("publisher", "{slug} v1: demo publication (Publisher)", "publisher", LIGHT, PUBLISHER, []),
-    ("draft", "{slug}: mail draft (Copywriter)", "copywriter", LIGHT, DRAFT, []),
-    ("mailer", "{slug}: mail sending (Mailer)", "mailer", LIGHT, MAILER, ["--initial-status", "blocked"]),
+    ("copywriter", "{slug}: facts and copy (Copywriter)", "copywriter", "light", None, []),
+    ("designer", "{slug}: demo from template (Designer)", "designer", "design", DESIGNER, SKILLS),
+    ("reviewer", "{slug} v1: critique + QA (Reviewer)", "reviewer", None, REVIEWER, ["--skill", "frontend-design"]),
+    ("fix", "{slug} v1: fixes (Designer)", "designer", "design", FIX, SKILLS),
+    ("verif", "{slug} v1: fix verification (Reviewer)", "reviewer", "light", VERIF, []),
+    ("publisher", "{slug} v1: demo publication (Publisher)", "publisher", "light", PUBLISHER, []),
+    ("draft", "{slug}: mail draft (Copywriter)", "copywriter", "light", DRAFT, []),
+    ("mailer", "{slug}: mail sending (Mailer)", "mailer", "light", MAILER, ["--initial-status", "blocked"]),
 ]
 SUBSCRIBED = "draft"
+
+
+def pin_models(cards):
+    """Sets --model/--provider from each profile's own provider; returns why some profile must not run (or None)."""
+    seen, bad = {}, None
+    for c in cards:
+        name, tier = c["assignee"], c.pop("tier")
+        if name not in seen:
+            try:
+                seen[name] = subscription.check_profile(name, HERMES)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+                seen[name] = "", " ".join(str(e).split())[-300:]
+        provider, why = seen[name]
+        ids = not why and subscription.models(provider)
+        c["model"] = ["--model", ids[tier], "--provider", provider] if ids and tier else []
+        bad = bad or (why and f"{name}: {why}")
+    return bad
 
 
 def copywriter_brief(a):
@@ -92,11 +107,11 @@ def render(a):
     others = [os.path.basename(d) for d in sorted(glob.glob(f"{REPO}/*-v1")) if os.path.basename(d) != f"{a.slug}-v1"]
     ctx = {"slug": a.slug, "business": a.name, "place": a.place or a.address or a.industry or "—", "similar": a.similar or ", ".join(others[-3:]) or "none yet"}
     out = []
-    for key, title, who, model, tpl, extra in CARDS:
+    for key, title, who, tier, tpl, extra in CARDS:
         if not getattr(a, "no_hallmark", False) and extra is SKILLS:
             extra = SKILLS_HALLMARK
             if tpl is not None: tpl = tpl + HALLMARK_NOTE
-        out.append(dict(key=key, title=title.format(slug=a.slug), assignee=config.profile(who), model=model, extra=extra,
+        out.append(dict(key=key, title=title.format(slug=a.slug), assignee=config.profile(who), tier=tier, extra=extra,
                         tpl=copywriter_brief(a) if tpl is None else tpl, ctx=ctx))
     return out
 
@@ -163,10 +178,14 @@ def main(argv=None):
         ap.error("slug: lowercase letters, digits and hyphens")
 
     cards = render(a)
+    why = pin_models(cards)
     existing = [] if a.dry_run and not os.path.exists(a.db) else open_cards(a.db, a.slug)
     if existing and not a.dry_run:
         print("Cards for this business already exist (not archived), aborting:", *[f"{i} {t}" for i, t in existing], sep="\n  ")
         return 2
+    if why and not a.dry_run:
+        print(f"ERROR no cards created: {why}")
+        return 1
 
     if a.dry_run:
         prev = a.after or "-"
@@ -179,6 +198,7 @@ def main(argv=None):
         sub = f"only <id:{SUBSCRIBED}> ({' '.join(SUB)})" if CHAT else "none (notify.telegram_chat_id is empty)"
         print(f"subscription: {sub}; mailer: initial-status blocked + edit --body with its own id")
         if existing: print("warning: non-archived cards for this business exist:", [i for i, _ in existing])
+        if why: print(f"warning: a real run would refuse: {why}")
         return 0
 
     ids, parent = {}, a.after

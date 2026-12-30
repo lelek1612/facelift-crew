@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """template new <slug> --facts <facts.md> --out <dir> [--no-map]: creates a demo starting point from template/skeleton.
 <dir> must not exist. No model; the network is used only by mapimg. Texts come from the language pack ("demo" section)."""
-import argparse, datetime, html, os, re, shutil, subprocess, sys
+import argparse, datetime, html, json, os, re, shutil, subprocess, sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
@@ -55,7 +55,13 @@ def main(argv=None):
         if r.returncode == 0:  # inline styles from mapimg are replaced by the CSS classes of the skeleton
             v["MAP"] = re.sub(r' style="[^"]*"', "", r.stdout.strip()).replace("<figure", '<figure class="map"', 1)
         else:
-            missing.append("map (" + (r.stderr.strip().splitlines() or ["mapimg failed"])[-1][:200] + ")")
+            why = (r.stderr.strip().splitlines() or ["mapimg failed"])[-1]
+            try:
+                why = json.loads(why)["error"]
+            except (ValueError, KeyError, TypeError):
+                pass
+            missing.append(f"map ({why})")
+            v["MAP"] = v["MAP"].replace(" -->", f" (mapimg failed: {why.replace('--', '-')}) -->")
     p = os.path.join(a.out, "index.html")
     with open(p, encoding="utf-8") as f:
         page = f.read()

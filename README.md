@@ -5,7 +5,7 @@ This repo holds the agent roles, the orchestration rules and the deterministic t
 
 ## Install
 
-Give this repository to your agent and tell it to **follow [`INSTALL.md`](INSTALL.md)**. In short: fill in `config.toml`, run `./install`, then `./doctor` until nothing is missing. Missing pieces and limits: [`docs/GAPS.md`](docs/GAPS.md).
+Give this repository to your agent and tell it to **follow [`INSTALL.md`](INSTALL.md)**. The agents run on the model subscription you are already logged in to in Hermes (no API key needed). In short: fill in `config.toml`, run `./install`, then `./doctor` until nothing is missing. Missing pieces and limits: [`docs/GAPS.md`](docs/GAPS.md).
 
 **You alone are responsible for consent and for complying with the laws on unsolicited e-mail and personal data where you and your recipients are.**
 
@@ -68,6 +68,7 @@ Set `language = "en"` or `"pl"` in `config.toml`: content detection (contact pag
 
 ```sh
 python3 tests/test_v1.py          # v1 pieces end to end with local stubs; the browser test needs: (cd check && npm ci)
+python3 tests/test_fixes.py       # model subscription detection, local test mode, time limits
 python3 chain/test.py && python3 feedback/test.py && python3 followup/test.py
 node --test scout/locale.test.mjs
 ```

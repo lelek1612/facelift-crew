@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""local-smtp-sink [port]: accepts every message on 127.0.0.1 (default 8025), prints it and delivers nothing.
+For trying the pipeline without a mailbox (smtp.security = "none")."""
+import socketserver, sys
+
+
+class Sink(socketserver.ThreadingTCPServer):
+    daemon_threads = allow_reuse_address = True
+
+    def message(self, text):
+        print(f"----- message {len(text)} characters -----\n{text}\n----- end -----", flush=True)
+
+
+class H(socketserver.StreamRequestHandler):
+    def handle(self):
+        w = lambda t: self.wfile.write(t.encode() + b"\r\n")
+        w("220 local sink")
+        data = None
+        for raw in self.rfile:
+            line = raw.decode("utf-8", "replace").rstrip("\r\n")
+            if data is not None:
+                if line == ".":
+                    self.server.message("\n".join(data))
+                    data = None
+                    w("250 ok")
+                else:
+                    data.append(line[1:] if line.startswith(".") else line)
+            elif line.upper() == "DATA":
+                data = []
+                w("354 go")
+            elif line.upper() == "QUIT":
+                w("221 bye")
+                return
+            else:
+                w("250 ok")
+
+
+if __name__ == "__main__":
+    Sink(("127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 else 8025), H).serve_forever()

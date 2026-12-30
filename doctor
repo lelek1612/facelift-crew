@@ -7,6 +7,7 @@ REPO = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(REPO, "lib"))
 import config
 import skills
+import subscription
 
 fails = 0
 
@@ -66,6 +67,14 @@ check(os.path.exists(os.path.join(REPO, "check", "pii-patterns.txt")), "check/pi
 check(os.path.isfile(os.path.join(config.DATA, "design-guidelines.md")) and os.path.isdir(os.path.join(config.DATA, ".git")), "data directory", "run ./install")
 check(os.path.isfile(config.DNC), "do-not-contact.csv", "run ./install")
 
+if hermes:
+    try:
+        provider, why = subscription.select()
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        provider, why = None, str(e)
+    kind = "API key, billed per use" if subscription.auth_mode() == "api-key" else "subscription"
+    check(provider, f"model {kind}: {provider}" if provider else "model subscription", why)
+
 root = config.hermes_root()
 for role in config.PROFILE_NAMES:
     name = config.profile(role)
@@ -74,13 +83,15 @@ for role in config.PROFILE_NAMES:
         continue
     for skill in skills.PER_ROLE.get(role, []):
         check(skills.installed(d, skill), f"skill {skill} in {name}", "run ./install")
-    provider = config.get("models", "provider", "anthropic")
-    rc, text = out(["hermes", "-p", name, "auth", "status", provider])
-    check(rc == 0 and re.search(r"logged in", text, re.I), f"model key for {name} ({provider})", f"run: hermes -p {name} setup (or: hermes -p {name} auth add {provider})")
+    try:
+        provider, why = subscription.check_profile(name)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+        provider, why = "", str(e)
+    check(not why, f"model login for {name}" + (f" ({provider})" if provider else ""), why)
 check(os.path.isdir(os.path.join(root, "kanban", "boards", config.BOARD)), f"kanban board {config.BOARD}", "run ./install")
 if hermes:
     rc, text = out(["hermes", "gateway", "status"])
-    check(re.search(r"gateway is (running|active)|✓.*running|active \(running\)", text, re.I), "gateway running (dispatches the cards)", "run: hermes gateway install && hermes gateway start")
+    check(re.search(r"gateway is (running|active)|✓.*running|active \(running\)", text, re.I), "gateway running (dispatches the cards)", "run: hermes gateway install && hermes gateway start (if nothing starts, e.g. in a container: keep `hermes gateway run` running)")
 
 if config.get("server", "domain") and "--offline" not in sys.argv:
     check(fetch(f"{config.DEMO_BASE}/unsubscribe/style.css") == 200, "unsubscribe service reachable through the web server",

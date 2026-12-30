@@ -8,7 +8,11 @@ ARGS = ["example-business", "--name", "Example", "--url", "http://business.examp
 
 FAKE = """#!/usr/bin/env python3
 import sys, json, sqlite3, os
-d = os.environ["FAKE_DIR"]; a = sys.argv[1:]  # kanban --board B <verb> ...
+d = os.environ["FAKE_DIR"]; a = sys.argv[1:]  # kanban --board B <verb> ... | -p <profile> config get / auth list
+if a[0] == "-p":
+    if a[2] == "config": print("anthropic")
+    else: print("anthropic (1 credentials):\\n  #1  me  " + os.environ.get("FAKE_AUTH", "oauth") + " id=1 priority=0 x")
+    sys.exit(0)
 verb = a[3]; open(d + "/calls.log", "a").write(json.dumps(a[3:]) + "\\n")
 con = sqlite3.connect(d + "/k.db")
 if verb == "create":
@@ -29,7 +33,7 @@ elif verb == "notify-subscribe" and not os.environ.get("FAKE_NOSUB"):
 class Chain(unittest.TestCase):
     def run_chain(self, *extra, env=None):
         return subprocess.run([sys.executable, CHAIN, *ARGS, *extra], capture_output=True, text=True,
-                              env={**os.environ, "FACELIFT_CONFIG": "/dev/null", "CHAIN_CHAT_ID": "000000000", **(env or {})})
+                              env={**os.environ, "FACELIFT_CONFIG": "/dev/null", "CHAIN_CHAT_ID": "000000000", "CHAIN_HERMES": "false", **(env or {})})
 
     def test_dry_run_plan(self):
         r = self.run_chain("--dry-run", "--show-bodies")
@@ -62,8 +66,19 @@ class Chain(unittest.TestCase):
         calls = [json.loads(l) for l in open(d + "/calls.log")]
         return r, calls
 
+    def test_api_key_is_never_used_silently(self):
+        d = tempfile.mkdtemp()
+        open(d + "/hermes", "w").write(FAKE); os.chmod(d + "/hermes", 0o755)
+        con = sqlite3.connect(d + "/k.db"); con.executescript("create table tasks(id text,title text,status text);")
+        r = self.run_chain("--db", d + "/k.db", env={"CHAIN_HERMES": d + "/hermes", "FAKE_DIR": d, "FAKE_AUTH": "api_key"})
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("not switching to paid API", r.stdout)
+        self.assertFalse(os.path.exists(d + "/calls.log"))
+
     def test_full_run_subscribes_only_draft(self):
         r, calls = self.full()
+        self.assertIn("claude-sonnet-5-5", calls[1])
+        self.assertIn("claude-haiku-5-5", calls[0])
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual([c[0] for c in calls], ["create"] * 8 + ["edit", "notify-subscribe"])
         self.assertEqual(calls[-1][1], "t_0007")  # draft card (7th)

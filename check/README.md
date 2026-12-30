@@ -19,3 +19,7 @@ Check 9 looks for the Polish wording used on Polish demo websites (“Wersja pok
 - Best ≥ 90 after a retry: PASS with the note “after retry (runs: 87, 99; load 3.5)”.
 - All < 90: FAIL P1, the message includes all results and the load average.
 - Test: `LH_FAKE_PERF="87,99"` overrides performance of successive runs (tests only).
+
+## Time limits and containers
+- One Lighthouse run is cut off after 90 s (`CHECK_LH_TIMEOUT_S`), check 7 then FAILs; the whole check after 600 s (`CHECK_TIMEOUT_S`), exit 2.
+- Containers need `--init` and at least `--shm-size=1g`. With 64 MB `/dev/shm` and no init process Chrome crashes or hangs.

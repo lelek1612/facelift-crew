@@ -30,11 +30,12 @@ webroot = "data/public"         # the web server serves <webroot>/demo/<token>/
 [profiles]
 prefix = ""                     # e.g. "fc-" when you already have profiles named scout, designer, ...
 
-[models]
-provider = "anthropic"
-light = "claude-haiku-5-5"      # scout, copywriter, verification, publisher, mailer
-design = "claude-sonnet-5-5"    # designer
-review = "claude-sonnet-5-5"    # first critique, orchestrator
+[models]                        # leave empty: the agents use the model subscription already logged in to Hermes
+auth = "subscription"           # "api-key" = pay per use with an API key, on purpose (then provider is required)
+provider = ""                   # empty = first subscription found: anthropic, openai-codex, nous, xai-oauth, minimax-oauth
+light = ""                      # scout, copywriter, verification, publisher, mailer; empty = default for the provider
+design = ""                     # designer
+review = ""                     # first critique, orchestrator
 
 [limits]
 mails_per_day = 10

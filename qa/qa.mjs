@@ -149,7 +149,7 @@ function checkFormStatic() {
 function checkMap() {
   const r = check(5, 'OSM map');
   const m = [...bare.matchAll(/<img\b[^>]*>/gi)].find((x) => isMapImg(x[0]));
-  if (!m) fail(r, 'no map image (alt “Mapa…”/“Map…” or a mapa*/map* file)');
+  if (!m) fail(r, 'no map image (alt “Mapa…”/“Map…” or a mapa*/map* file)' + (/\(mapimg failed: ([\s\S]*?)\) -->/.exec(html) ? `: ${/\(mapimg failed: ([\s\S]*?)\) -->/.exec(html)[1]}` : ''));
   else {
     const ln = lineOf(html, m.index);
     const start = Math.max(bare.lastIndexOf('<figure', m.index), m.index - 800);
