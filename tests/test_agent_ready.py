@@ -61,9 +61,15 @@ class ProfileHome(test_fixes.Stubs):
         super().setUp()
         os.symlink(f"{REPO}/check/node_modules", f"{self.repo}/check/node_modules")
         os.makedirs(f"{self.d}/home")
+        os.makedirs(f"{self.d}/bin")
+        # a stub: the real hermes installs itself (about 1 GB) into an empty HERMES_HOME
+        with open(f"{self.d}/bin/hermes", "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(f"{self.d}/bin/hermes", 0o755)
         self.env = {k: v for k, v in self.env.items() if k not in ("PLAYWRIGHT_BROWSERS_PATH", "XDG_CACHE_HOME", "HERMES_REAL_HOME")}
         # a dead download host: a tool that misses the browser must fail, not fetch hundreds of MB
-        self.env.update(HOME=f"{self.d}/home", PLAYWRIGHT_DOWNLOAD_HOST="http://127.0.0.1:1", PLAYWRIGHT_SKIP_BROWSER_GC="1")
+        self.env.update(HOME=f"{self.d}/home", PLAYWRIGHT_DOWNLOAD_HOST="http://127.0.0.1:1", PLAYWRIGHT_SKIP_BROWSER_GC="1",
+                        HERMES_HOME=f"{self.d}/hermes", PATH=f"{self.d}/bin:" + os.environ["PATH"])
 
     def test_every_tool_starts_chromium(self):
         js = "const m = await import(process.argv[1]); const b = await m.launchBrowser(); await b.close(); console.log('started')"
@@ -75,15 +81,11 @@ class ProfileHome(test_fixes.Stubs):
         out = self.run_tool("qa/qa", "bakery-v1", "--facts", "data/businesses/bakery.md", "--no-lighthouse", "--out", f"{self.d}/qa")[1]
         self.assertNotIn("Executable doesn't exist", out)
         self.assertNotRegex(out, r"browser (measurement|error)|measurement failed|gave no result")
-        self.assertIn("ok   Chromium starts", self.run_tool("doctor", "--offline", env={**self.env, "HERMES_HOME": f"{self.d}/hermes"})[1])
+        self.assertIn("ok   Chromium starts", self.run_tool("doctor", "--offline")[1])
 
     def test_installer_uses_the_browser_that_is_there(self):
         os.makedirs(f"{self.repo}/photos/node_modules")  # present = no `npm ci`
-        os.makedirs(f"{self.d}/bin")
-        with open(f"{self.d}/bin/hermes", "w") as f:
-            f.write("#!/bin/sh\nexit 1\n")
-        os.chmod(f"{self.d}/bin/hermes", 0o755)
-        out = self.run_tool("install", "--skip-skills", env={**self.env, "HERMES_HOME": f"{self.d}/hermes", "PATH": f"{self.d}/bin:" + os.environ["PATH"]})[1]
+        out = self.run_tool("install", "--skip-skills")[1]
         self.assertIn("ok   node dependencies and Chromium", out)
         self.assertFalse(os.path.exists(f"{self.d}/home/.cache/ms-playwright"))
 
