@@ -28,6 +28,7 @@ def make(inbox=()):
     subprocess.run(["git", "-C", w, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"], check=True)
     env = {**os.environ, "FB_WIKI": w, "FB_SENTLOG": f"{d}/sent.txt", "FB_MANIFEST": f"{d}/manifest.tsv", "FB_DNC": f"{d}/dnc.csv",
            "FB_INBOX_JSON": f"{d}/inbox.json", "FB_SEND": f"{d}/send.sh", "FB_TODAY": "2026-11-09",
+           "FACELIFT_CONFIG": "/dev/null",  # never read the user's real config.toml in tests
            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
     return d, w, env
 

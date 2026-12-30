@@ -5,11 +5,13 @@ wiki businesses/<slug>.md, -draft.env and -mail.txt. Output: Markdown in English
 import argparse, os, re, sqlite3, subprocess, sys, tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-WIKI = os.path.expanduser("~/wiki-local-web")
-DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # one place: lib/demo_base
-MANIFEST = os.path.expanduser("~/local-web-deploy/manifest.tsv")
-KDB = os.environ.get("REPORT_KANBAN_DB", os.path.expanduser("~/.hermes/kanban/boards/facelift-crew/kanban.db"))
-PROFILES = os.environ.get("REPORT_PROFILES", os.path.expanduser("~/.hermes/profiles"))
+sys.path.insert(0, os.path.join(REPO, "lib"))
+import config
+WIKI = config.DATA
+DEMO_BASE = config.DEMO_BASE
+MANIFEST = config.MANIFEST
+KDB = os.environ.get("REPORT_KANBAN_DB", f"{config.hermes_root()}/kanban/boards/{config.BOARD}/kanban.db")
+PROFILES = os.environ.get("REPORT_PROFILES", f"{config.hermes_root()}/profiles")
 missing = []
 
 
@@ -45,7 +47,7 @@ def costs(slug):
     rows = []
     for p in ("copywriter", "designer", "reviewer", "publisher"):
         try:
-            con = ro(f"{PROFILES}/{p}/state.db")
+            con = ro(f"{PROFILES}/{config.profile(p)}/state.db")
             r = con.execute("select model, tool_call_count, estimated_cost_usd from sessions where title like ?", (f"%{slug}%",)).fetchall()
             con.close()
         except sqlite3.Error:

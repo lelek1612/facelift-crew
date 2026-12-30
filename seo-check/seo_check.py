@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/seo-check: checks 7-19 from wiki-local-web/seo-checklist.md (+ a few related ones) without a model.
+"""seo-check: checks 7-19 of an external SEO checklist (+ a few related ones) without a model.
 Usage: seo-check <dir> [--staging <dir>] [--url https://...]
 Exit code: 0 = no FAIL, 1 = FAILs present, 2 = usage error."""
 import json, os, re, struct, subprocess, sys

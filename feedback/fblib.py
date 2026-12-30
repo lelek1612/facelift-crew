@@ -3,18 +3,19 @@ import csv, datetime, glob, ipaddress, json, os, re, subprocess, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 from site_locale import L
+import config
 
 E = os.environ.get
 HOME = os.path.expanduser("~")
-WIKI = E("FB_WIKI", os.path.expanduser("~/wiki-local-web"))
-# mail goes out from both mailboxes; FB_SENTLOG = ":"-separated list of paths
-SENT = E("FB_SENTLOG", ":".join(f"{HOME}/.hermes/profiles/mailer/mail/mailboxes/{a}/state/sent-log.txt" for a in ("legacy", "outreach"))).split(":")
-ACCOUNTS = ("legacy", "outreach")
-OWN = {"legacy@example.org", "sender@example.com"}  # own addresses, including the contact form
-MANIFEST = E("FB_MANIFEST", os.path.expanduser("~/local-web-deploy/manifest.tsv"))
-DNC = E("FB_DNC", os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "do-not-contact.csv"))
-HCONF = E("FB_HIMALAYA_CONFIG", f"{HOME}/.hermes/profiles/mailer/mail/himalaya-config.toml")
-VISITS = E("FB_VISITS", os.path.expanduser("~/local-web-deploy/logs/demo-visits.log"))
+WIKI = E("FB_WIKI", config.DATA)
+# FB_SENTLOG = ":"-separated list of paths
+SENT = E("FB_SENTLOG", config.SENT_LOG).split(":")
+ACCOUNTS = ("outreach",)  # himalaya account name(s) used to read replies
+OWN = {config.SENDER_EMAIL.lower()}
+MANIFEST = E("FB_MANIFEST", config.MANIFEST)
+DNC = E("FB_DNC", config.DNC)
+HCONF = E("FB_HIMALAYA_CONFIG", f"{HOME}/.config/himalaya/config.toml")
+VISITS = E("FB_VISITS", os.path.join(config.DATA, "logs", "demo-visits.log"))
 VPS_IP = E("FB_VPS_IP", "192.0.2.0")  # our server: curl after publishing, agent tests
 TELEGRAM_NET = ipaddress.ip_network("149.154.160.0/20")  # link preview bots; the log has IPs truncated to /24, so we check that the whole /24 is within the range
 OWNER_IP = E("FB_OWNER_IP", "198.18.0.0")  # the owner's address; traffic from this /24 may also come from a business
@@ -102,10 +103,7 @@ def visits():
 
 
 def dnc(to):
-    if not os.path.exists(DNC):
-        return False
-    keys = {to.lower(), to.lower().split("@")[1]}
-    return any(r and r[0].strip().lower() in keys for r in csv.reader(open(DNC, encoding="utf-8")))
+    return os.path.exists(DNC) and config.blocked(to, DNC)
 
 
 NOISE = re.compile(r"mailer-daemon|postmaster|no-?reply|dmarc|abuse|spam")  # DSN, reports, spam

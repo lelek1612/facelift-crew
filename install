@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""install [--skip-deps] [--skip-skills] [--overwrite-profiles]
+
+Idempotent setup on this machine: config.toml, data directory, Node dependencies, Hermes profiles with SOUL.md,
+third-party skills and the kanban board. Nothing is sent or published.
+Profiles that exist and were not created by this installer are never touched without --overwrite-profiles.
+Exit codes: 0 ok, 1 a step failed (see FAIL lines), 2 refused."""
+import hashlib, os, shutil, subprocess, sys, tempfile
+
+REPO = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(REPO, "lib"))
+if not os.path.exists(os.environ.get("FACELIFT_CONFIG") or os.path.join(REPO, "config.toml")):
+    shutil.copy(os.path.join(REPO, "config.example.toml"), os.environ.get("FACELIFT_CONFIG") or os.path.join(REPO, "config.toml"))
+    print("created config.toml from the example: fill it in, then run ./doctor")
+import config
+import skills
+
+MARKER = ".facelift-crew"  # in a profile directory: sha256 of the SOUL.md this installer wrote
+failed = []
+
+
+def run(cmd, **kw):
+    r = subprocess.run(cmd, capture_output=True, text=True, env=config.clean_env(), **kw)
+    if r.returncode:
+        raise RuntimeError(f"{' '.join(cmd[:4])}: exit {r.returncode}: {(r.stderr.strip() or r.stdout.strip())[-600:]}")
+    return r.stdout
+
+
+def step(name, fn):
+    try:
+        result = fn()
+        print(f"ok   {name}" + (f" ({result})" if result else ""))
+    except (RuntimeError, OSError) as e:
+        print(f"FAIL {name}: {e}")
+        failed.append(name)
+
+
+def profile_dir(name):
+    return os.path.join(config.hermes_root(), "profiles", name)
+
+
+def sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def soul(role):
+    with open(os.path.join(REPO, "agents", f"{role}.md"), encoding="utf-8") as f:
+        text = f.read()
+    return text + f"""
+## Where things are
+- Repository (tools, demos): {REPO}
+- Data (facts, copy, mail drafts, status, rules): {config.DATA}
+- Configuration: {config.PATH} (never edit it, never read the SMTP password file)
+- Kanban board: {config.BOARD}; profile names: {", ".join(config.profile(p) for p in config.PROFILE_NAMES)}
+"""
+
+
+def data_dir():
+    for root, _, files in os.walk(os.path.join(REPO, "seed")):
+        for name in files:
+            src = os.path.join(root, name)
+            dst = os.path.join(config.DATA, os.path.relpath(src, os.path.join(REPO, "seed")))
+            if not os.path.exists(dst):
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copy(src, dst)
+    os.makedirs(config.WEBROOT, exist_ok=True)
+    os.makedirs(config.STATE, mode=0o700, exist_ok=True)
+    ignore = os.path.join(config.DATA, ".gitignore")
+    if not os.path.exists(ignore):
+        with open(ignore, "w") as f:
+            f.write("state/\npublic/\nlogs/\nmanifest.tsv*\n")
+    if not os.path.isdir(os.path.join(config.DATA, ".git")):
+        run(["git", "init", "-q", config.DATA])
+        for key, value in (("user.name", "facelift-crew"), ("user.email", "agents@localhost")):
+            run(["git", "-C", config.DATA, "config", key, value])
+        run(["git", "-C", config.DATA, "add", "-A"])
+        run(["git", "-C", config.DATA, "commit", "-qm", "initial data"])
+    if not os.path.exists(config.DNC):
+        with open(config.DNC, "w") as f:
+            f.write("email,date,notes\n")
+    pii = os.path.join(REPO, "check", "pii-patterns.txt")
+    name = config.get("sender", "name")
+    if not os.path.exists(pii):
+        with open(pii, "w", encoding="utf-8") as f:
+            f.write("# one pattern per line; things that must never appear in a demo\n" + (name + "\n" if name else ""))
+    return config.DATA
+
+
+def node_deps():
+    for d in ("check", "photos"):
+        if not os.path.isdir(os.path.join(REPO, d, "node_modules")):
+            run(["npm", "ci", "--no-audit", "--no-fund", "--loglevel=error"], cwd=os.path.join(REPO, d))
+    run(["npx", "--no-install", "playwright-core", "install", "chromium"], cwd=os.path.join(REPO, "check"))
+
+
+def profiles():
+    """Returns the roles whose profile we may manage; refuses the whole run on a name collision."""
+    foreign = [config.profile(r) for r in config.PROFILE_NAMES
+               if os.path.isdir(profile_dir(config.profile(r))) and not os.path.exists(os.path.join(profile_dir(config.profile(r)), MARKER))]
+    if foreign and "--overwrite-profiles" not in sys.argv:
+        print(f"REFUSED: profiles already exist and were not created by this installer: {', '.join(foreign)}\n"
+              "Nothing was changed. Set profiles.prefix in config.toml, or (with the owner's consent) use --overwrite-profiles.")
+        sys.exit(2)
+
+
+def profile(role):
+    name, d = config.profile(role), profile_dir(config.profile(role))
+    existed = os.path.isdir(d)
+    if not existed:
+        run(["hermes", "profile", "create", name, "--no-alias"])
+    marker, soul_path, new = os.path.join(d, MARKER), os.path.join(d, "SOUL.md"), soul(role)
+    old = open(soul_path, encoding="utf-8").read() if os.path.exists(soul_path) else ""
+    ours = open(marker).read().strip() if os.path.exists(marker) else ""
+    note = "created" if not existed else ""
+    if existed and ours and ours != sha(old):
+        note = "SOUL.md was edited by hand, left alone"
+    elif old != new:
+        if existed and not ours and old:
+            shutil.copy(soul_path, soul_path + ".before-facelift-crew")
+        with open(soul_path, "w", encoding="utf-8") as f:
+            f.write(new)
+        with open(marker, "w") as f:
+            f.write(sha(new))
+    elif not ours:
+        with open(marker, "w") as f:
+            f.write(sha(new))
+    # models are set on creation (or takeover) only, so later manual choices survive re-runs
+    if not ours:
+        tier = {"designer": "design", "reviewer": "review", "orchestrator": "review"}.get(role, "light")
+        default = "claude-haiku-5-5" if tier == "light" else "claude-sonnet-5-5"
+        run(["hermes", "-p", name, "config", "set", "model.provider", config.get("models", "provider", "anthropic")])
+        run(["hermes", "-p", name, "config", "set", "model.default", config.get("models", tier, default)])
+    return note
+
+
+def skill(role, name):
+    target = profile_dir(config.profile(role))
+    if skills.installed(target, name):
+        return "already there"
+    skills.install(run, config.profile(role), target, name)
+    return "installed"
+
+
+def board():
+    if not os.path.isdir(os.path.join(config.hermes_root(), "kanban", "boards", config.BOARD)):
+        run(["hermes", "kanban", "boards", "create", config.BOARD])
+        return "created"
+    return "already there"
+
+
+def main():
+    unknown = set(sys.argv[1:]) - {"--skip-deps", "--skip-skills", "--overwrite-profiles"}
+    if unknown:
+        print(__doc__)
+        return 2
+    if not shutil.which("hermes"):
+        print("FAIL hermes is not on PATH: install Hermes first (see INSTALL.md)")
+        return 1
+    profiles()
+    step("data directory", data_dir)
+    if "--skip-deps" not in sys.argv:
+        step("node dependencies and Chromium", node_deps)
+    for role in config.PROFILE_NAMES:
+        step(f"profile {config.profile(role)}", lambda: profile(role))
+    if "--skip-skills" not in sys.argv:
+        for role, names in skills.PER_ROLE.items():
+            for name in names:
+                step(f"skill {name} -> {config.profile(role)}", lambda: skill(role, name))
+    step(f"kanban board {config.BOARD}", board)
+    print(f"\n{len(failed)} step(s) failed" if failed else "\nInstall finished. Next: ./doctor")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

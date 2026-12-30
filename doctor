@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""doctor [--offline]: lists what is missing for a working stack. Changes nothing.
+Exit codes: 0 everything required is there, 1 something is missing (FAIL lines). WARN lines are optional."""
+import os, re, shutil, subprocess, sys, urllib.request
+
+REPO = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(REPO, "lib"))
+import config
+import skills
+
+fails = 0
+
+
+def check(ok, name, fix, level="FAIL"):
+    global fails
+    if ok:
+        print(f"ok   {name}")
+    else:
+        print(f"{level} {name}: {fix}")
+        fails += level == "FAIL"
+    return ok
+
+
+def out(cmd):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, env=config.clean_env(), timeout=120)
+        return r.returncode, r.stdout + r.stderr
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 127, str(e)
+
+
+def fetch(url):
+    try:
+        with urllib.request.urlopen(url, timeout=15) as r:
+            return r.status
+    except Exception:
+        return 0
+
+
+check(sys.version_info >= (3, 11), "python >= 3.11", "upgrade Python")
+node = out(["node", "--version"])[1].strip()
+check(node.startswith("v") and int(node[1:].split(".")[0]) >= 22, "node >= 22", f"found {node[:20]!r}; install Node 22+")
+for tool, why in (("npm", "Node dependencies"), ("git", "data history, skills"), ("curl", "publish check"), ("dig", "mailcheck; install dnsutils/bind-utils")):
+    check(shutil.which(tool), tool, f"missing ({why})")
+hermes = check(shutil.which("hermes"), "hermes", "install Hermes: https://hermes-agent.nousresearch.com/docs")
+
+check(os.path.exists(config.PATH), "config.toml", "run ./install or copy config.example.toml")
+required = [("server", "domain"), ("sender", "name"), ("sender", "email"), ("smtp", "host")]
+for section, key in required:
+    check(config.get(section, key), f"config {section}.{key}", "is empty in config.toml")
+if config.get("smtp", "host") not in ("127.0.0.1", "localhost"):
+    check(config.get("smtp", "user"), "config smtp.user", "is empty in config.toml")
+if config.get("smtp", "user"):
+    pw = config.path(config.get("smtp", "password_file", "~/.config/facelift-crew/smtp-password"))
+    if check(os.path.isfile(pw), "SMTP password file", f"create {pw} (one line)"):
+        check(not os.stat(pw).st_mode & 0o077, "SMTP password file permissions", f"chmod 600 {pw}")
+check(all(config.get("pricing", k) for k in ("once", "setup", "monthly")), "pricing", "empty: the mail will not state a price", "WARN")
+
+for d, pkg in (("check", "playwright-core"), ("check", "lighthouse"), ("photos", "sharp")):
+    check(os.path.isdir(os.path.join(REPO, d, "node_modules", pkg)), f"{d}/node_modules/{pkg}", f"run: cd {d} && npm ci")
+if os.path.isdir(os.path.join(REPO, "check", "node_modules", "playwright-core")):
+    rc, text = out(["node", "-e", f"require('{REPO}/check/node_modules/playwright-core').chromium.launch({{args:['--no-sandbox']}}).then(b=>b.close())"])
+    check(rc == 0, "Chromium starts", "run: cd check && npx playwright-core install --with-deps chromium")
+check(os.path.exists(os.path.join(REPO, "check", "pii-patterns.txt")), "check/pii-patterns.txt", "run ./install")
+
+check(os.path.isfile(os.path.join(config.DATA, "design-guidelines.md")) and os.path.isdir(os.path.join(config.DATA, ".git")), "data directory", "run ./install")
+check(os.path.isfile(config.DNC), "do-not-contact.csv", "run ./install")
+
+root = config.hermes_root()
+for role in config.PROFILE_NAMES:
+    name = config.profile(role)
+    d = os.path.join(root, "profiles", name)
+    if not check(os.path.exists(os.path.join(d, ".facelift-crew")), f"profile {name}", "run ./install") or not hermes:
+        continue
+    for skill in skills.PER_ROLE.get(role, []):
+        check(skills.installed(d, skill), f"skill {skill} in {name}", "run ./install")
+    provider = config.get("models", "provider", "anthropic")
+    rc, text = out(["hermes", "-p", name, "auth", "status", provider])
+    check(rc == 0 and re.search(r"logged in", text, re.I), f"model key for {name} ({provider})", f"run: hermes -p {name} setup (or: hermes -p {name} auth add {provider})")
+check(os.path.isdir(os.path.join(root, "kanban", "boards", config.BOARD)), f"kanban board {config.BOARD}", "run ./install")
+if hermes:
+    rc, text = out(["hermes", "gateway", "status"])
+    check(re.search(r"gateway is (running|active)|✓.*running|active \(running\)", text, re.I), "gateway running (dispatches the cards)", "run: hermes gateway install && hermes gateway start")
+
+if config.get("server", "domain") and "--offline" not in sys.argv:
+    check(fetch(f"{config.DEMO_BASE}/unsubscribe/style.css") == 200, "unsubscribe service reachable through the web server",
+          f"start unsubscribe/unsubscribe.py and route {config.DEMO_BASE}/unsubscribe/* to it (deploy/Caddyfile)")
+else:
+    check(False, "web server", "not checked (no domain, or --offline)", "WARN")
+
+print(f"\n{fails} missing" if fails else "\nAll required parts are present. Not checked: SMTP login (no mail is sent) and DNS of your sender domain.")
+sys.exit(1 if fails else 0)

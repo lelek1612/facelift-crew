@@ -14,7 +14,7 @@ class Followup(unittest.TestCase):
         self.assertIn("no, thank you", txt)
         self.assertNotIn("PLN", txt)
         self.assertIn('TO="office@alfa.example"', open(f"{w}/businesses/alfa-followup.env").read())
-        self.assertIn("--dry-run outreach office@alfa.example", open(f"{d}/send.args").read())
+        self.assertIn("--dry-run alfa --followup", open(f"{d}/send.args").read())
 
     def test_only_one_per_company(self):
         _, _, env = make()

@@ -1,0 +1,43 @@
+# Copy to config.toml (the installer does it) and fill in. config.toml is git-ignored.
+# Passwords never go into this file: see smtp.password_file.
+
+language = "en"                 # language pack in locales/ (en, pl): content detection and demo texts
+
+[server]
+domain = ""                     # e.g. "demos.your-domain.tld" (https is assumed; a full URL such as http://127.0.0.1:8000 also works)
+demo_days = 21                  # a published demo expires after this many days
+
+[sender]
+name = ""                       # your full name, used in mails
+email = ""                      # the mailbox you send from; also shown in the demo footer
+
+[pricing]                       # optional; when all three are empty the mail has no offer paragraph
+once = ""                       # one-off price, with currency
+setup = ""                      # start fee of the monthly variant
+monthly = ""                    # monthly fee
+
+[smtp]
+host = ""
+port = 465
+security = "ssl"                # ssl | starttls | none ("none" is accepted only for 127.0.0.1/localhost)
+user = ""                       # empty = no login (local test server only)
+password_file = "~/.config/facelift-crew/smtp-password"   # one line, chmod 600
+
+[paths]                         # relative paths are relative to the repository
+data = "data"                   # facts, copy, mail drafts, status (its own local git repo)
+webroot = "data/public"         # the web server serves <webroot>/demo/<token>/
+
+[profiles]
+prefix = ""                     # e.g. "fc-" when you already have profiles named scout, designer, ...
+
+[models]
+provider = "anthropic"
+light = "claude-haiku-5-5"      # scout, copywriter, verification, publisher, mailer
+design = "claude-sonnet-5-5"    # designer
+review = "claude-sonnet-5-5"    # first critique, orchestrator
+
+[limits]
+mails_per_day = 10
+
+[notify]
+telegram_chat_id = ""           # optional: wakes the orchestrator when the mail draft is ready

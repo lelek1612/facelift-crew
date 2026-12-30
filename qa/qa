@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Wrapper: uses node_modules from tools/check (playwright-core); no dependencies of its own.
+# Wrapper: uses node_modules from check (playwright-core); no dependencies of its own.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ ! -d "$DIR/../check/node_modules/playwright-core" ]; then
-  echo "tools/qa: tools/check/node_modules missing, run tools/check/check once (npm ci)" >&2
+  echo "qa: check/node_modules missing, run check/check once (npm ci)" >&2
   exit 2
 fi
 exec node "$DIR/qa.mjs" "$@"

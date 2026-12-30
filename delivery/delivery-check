@@ -4,8 +4,10 @@ accepted by the recipient's server. No model. Writes: wiki businesses/delivery.t
 Output (stdout): only CHANGES (newly delivered/bounced/pending); no changes = empty (cron silent).
 Usage: delivery-check [--since 72h] [--dry-run]"""
 import re, subprocess, sys, glob, os, datetime
-SENT_LOGS=[os.path.expanduser(f"~/.hermes/profiles/mailer/mail/mailboxes/{m}/state/sent-log.txt") for m in ("outreach","legacy")]
-WIKI=os.path.expanduser("~/wiki-local-web"); TSV=f"{WIKI}/businesses/delivery.tsv"
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+import config
+SENT_LOGS=[config.SENT_LOG]
+WIKI=config.DATA; TSV=f"{WIKI}/businesses/delivery.tsv"
 since=sys.argv[sys.argv.index("--since")+1] if "--since" in sys.argv else "72h"
 dry="--dry-run" in sys.argv
 slugs={}

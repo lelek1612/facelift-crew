@@ -15,11 +15,11 @@ const TOP_TOL = 2; // px: common `top` of horizontal menu items
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]));
 
 // In-page measurement: returns numbers, the verdict is made in Node (easier to test and report).
-function measure() {
+function measure(menuHint) {
   const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
   const header = document.querySelector('header') || document.querySelector('[role=banner]');
   if (!header || !vis(header)) return { noHeader: true };
-  const hint = new RegExp(L.menuHint, 'i');
+  const hint = new RegExp(menuHint, 'i');
   const btn = [...header.querySelectorAll('button,[role=button]')].find((e) => vis(e) && (e.hasAttribute('aria-controls') || hint.test(`${e.className} ${e.textContent} ${e.getAttribute('aria-label') || ''}`)));
   const ok = (e) => vis(e) && !e.contains(btn) && !e.closest('nav') && !(e.getAttribute('href') || '').startsWith('tel:');
   const logo = [...header.querySelectorAll('[class*=logo i],[class*=brand i],[class*=wordmark i]')].find(ok) || [...header.querySelectorAll('a')].find(ok);
@@ -44,7 +44,7 @@ export async function headerCheck(root) {
   res.pages = pages.length;
   let chromium;
   try { const req = createRequire(import.meta.url); chromium = req(req.resolve('playwright-core', { paths: [CHECK] })).chromium; } catch (e) {
-    res.unv.push(`measurement skipped: playwright-core missing in tools/check/node_modules (${e.code || e.message})`);
+    res.unv.push(`measurement skipped: playwright-core missing in check/node_modules (${e.code || e.message})`);
     return res;
   }
   const server = await new Promise((ok) => {
@@ -67,7 +67,7 @@ export async function headerCheck(root) {
           await page.setViewportSize({ width: w, height: 800 });
           await page.goto(url, { waitUntil: 'load' }); // fresh load at each width: a JS-driven menu starts from the right state
           await page.evaluate(() => document.fonts.ready);
-          at[w] = await page.evaluate(measure);
+          at[w] = await page.evaluate(measure, L.menuHint);
         }
         if (at[768].noHeader) { res.unv.push(`${pg} @ 768: no visible <header>`); continue; }
         const ref = at[768].height;
@@ -94,7 +94,7 @@ export async function headerCheck(root) {
   return res;
 }
 
-// CLI: node header.mjs <demo-dir>...  (no facts or tools/check; exit code 1 = FAIL)
+// CLI: node header.mjs <demo-dir>...  (no facts or check; exit code 1 = FAIL)
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let code = 0;
   for (const d of process.argv.slice(2)) {

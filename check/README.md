@@ -1,5 +1,5 @@
-# tools/check: the demo is measured by a script, not a model
-1. Run: `tools/check/check <demo-dir> [--url http://127.0.0.1:PORT/] [--out dir] [--no-lighthouse] [--pii file]`. Without `--url` the script starts its own static server on a free port and stops it.
+# check: the demo is measured by a script, not a model
+1. Run: `check/check <demo-dir> [--url http://127.0.0.1:PORT/] [--out dir] [--no-lighthouse] [--pii file]`. Without `--url` the script starts its own static server on a free port and stops it.
 2. Result: `check-result.json` + 4 screenshots (`first-screen-390/1280.png`, `full-390/1280.png`) in `--out` (default `./check-result-<dir>`). Exit code: 0 = no FAIL, 1 = FAILs present, 2 = tool error.
 3. Checks (PASS/FAIL + numbers): 1 scroll and protruding elements (320-1920), 2 targets ≥ 44×44 (320/360/390, no exception for links in text), 3 AA contrast from computed style (390 and 1280, 5 worst pairs), 4 links, 5 external resources/console/HTTP ≥ 400, 6 meta and semantics, 7 Lighthouse mobile (≥ 90), 8 personal data, 9 demo footer, 10 screenshots, 11 submitting form (static: action=formularz/, method=post, honeypot `website`, field `t`, privacy notice; a demo form without action is skipped).
 4. Checks every `.html` file in the directory; screenshots and Lighthouse cover `index.html`. Time: about 20 s per page.
@@ -8,7 +8,7 @@
 7. Personal data: patterns in `pii-patterns.txt` (one line = one case-insensitive pattern, `re:` = regex). The file is local only (`.gitignore`), do not copy it into demos; the repo has the template `pii-patterns.example.txt`. A missing file = FAIL. Patterns are masked in the report.
 8. All files in the demo directory are scanned (including `PLAN.md`, `DESIGN.md`), so keep working notes outside the demo directory.
 9. Limitations: text contrast over an image or gradient background is not computed, only reported as “unverified”; external links are checked for syntax only (offline).
-10. Error priorities: P0 blocks publishing (personal data, noindex, demo footer), P1 acceptance criteria (scroll, targets, contrast, links, resources, Lighthouse), P2 quality (meta). Tests: `npm test` in this directory (about 1 min).
+10. Error priorities: P0 blocks publishing (personal data, noindex, demo footer), P1 acceptance criteria (scroll, targets, contrast, links, resources, Lighthouse), P2 quality (meta).
 
 ## Demo footer text
 Check 9 looks for the Polish wording used on Polish demo websites (“Wersja pokazowa.” …) or its English equivalent (“Demo version.” …); the exact phrases are in `check.mjs`.

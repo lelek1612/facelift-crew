@@ -58,5 +58,33 @@
     "hotmail.com",
     "yahoo.com",
     "icloud.com"
-  ]
+  ],
+  "demo": {
+    "skip": "Skip to content",
+    "menu": "Menu",
+    "nav_label": "Main",
+    "offer": "Offer",
+    "about": "About us",
+    "contact": "Contact",
+    "call": "Call",
+    "write": "Send e-mail",
+    "hours_label": "Opening hours",
+    "phone": "Phone",
+    "address": "Address",
+    "sent": "Demo version: the message was not sent. On the real website it would reach the business.",
+    "again": "Write another message",
+    "fix_fields": "Correct the marked fields and try again.",
+    "f_name": "Your name",
+    "e_name": "Enter your name.",
+    "e_phone": "Enter a phone number.",
+    "e_phone_bad": "Use digits only, spaces are fine.",
+    "f_message": "Message",
+    "e_message": "Write a few words.",
+    "send": "Send message",
+    "form_note": "Demo form: the message will not be sent.",
+    "footer_version": "Demo version.",
+    "FOOTER_PREPARED": "This is a website design proposal prepared for %NAME%.",
+    "footer_rights": "This is not the official website of the business. The layout, code and graphic design are the work of the project author. Copying and publishing without an agreement is not permitted.",
+    "footer_contact": "Want a website like this? Write to:"
+  }
 }

@@ -1,4 +1,4 @@
-// tools/scout: model-free logic. Node stdlib only; the browser (--mobile only) comes from playwright-core in tools/check.
+// scout: model-free logic. Node stdlib only; the browser (--mobile only) comes from playwright-core in check.
 import http from 'node:http';
 import https from 'node:https';
 import zlib from 'node:zlib';
@@ -8,12 +8,13 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { L } from '../lib/locale.mjs';
+import { SENDER_EMAIL } from '../lib/config.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const CONTACT_EMAIL = 'contact@example.com';
+export const CONTACT_EMAIL = SENDER_EMAIL;
 export const UA = `local-web-scout/1.0 (${CONTACT_EMAIL})`;
 const BROWSER_UA = `Mozilla/5.0 (compatible; local-web-scout/1.0; +mailto:${CONTACT_EMAIL})`;
-export const DNC_PATH = process.env.SCOUT_DNC || path.resolve(HERE, '../../do-not-contact.csv');
+export const DNC_PATH = process.env.SCOUT_DNC || path.resolve(HERE, '../do-not-contact.csv');
 export const CACHE_DIR = process.env.SCOUT_CACHE_DIR || path.join(HERE, '.cache');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -461,7 +462,7 @@ export async function launchBrowser() {
   let pw;
   const tryReq = (p) => { try { return createRequire(p)('playwright-core'); } catch { return null; } };
   pw = tryReq(path.join(HERE, 'package.json')) || tryReq(path.join(HERE, '../check/package.json'));
-  if (!pw) throw new Error('playwright-core missing: run npm ci in tools/check (once, needs internet)');
+  if (!pw) throw new Error('playwright-core missing: run npm ci in check (once, needs internet)');
   return pw.chromium.launch({ args: ['--no-sandbox'] });
 }
 // A real phone (iPhone 13): without UA/isMobile/hasTouch, Wix and Webnode serve the desktop layout and give a false scroll.

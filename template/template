@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""template new <slug> --facts <facts.md> --out <dir> [--no-map]: creates a demo starting point from template/skeleton.
+<dir> must not exist. No model; the network is used only by mapimg. Texts come from the language pack ("demo" section)."""
+import argparse, datetime, html, os, re, shutil, subprocess, sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+import config
+from site_locale import L
+
+
+def parse_facts(md):
+    def line(label):
+        m = re.search(rf"^[ \t]*-[ \t]*(?:{label})[^:\n]*:[ \t]*(.+)$", md, re.M | re.I)
+        return m.group(1).strip() if m else ""
+    name = re.search(r"^# (.+)$", md, re.M)
+    phone = re.search(r"\+?\d[\d \-()]{5,}\d", line(L["phoneLabel"]))
+    email = re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", line("Business e-mail"))
+    return {"name": name.group(1).strip() if name else "", "address": line("Address"), "town": line("Town"),
+            "phone": phone.group(0).strip() if phone else "", "email": email.group(0) if email else "", "hours": line("Hours")}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="template")
+    ap.add_argument("cmd", choices=["new"])
+    ap.add_argument("slug")
+    ap.add_argument("--facts", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--no-map", action="store_true")
+    a = ap.parse_args(argv)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", a.slug):
+        ap.error("bad slug")
+    if os.path.exists(a.out):
+        ap.error(f"{a.out} already exists, nothing is overwritten")
+    with open(a.facts, encoding="utf-8") as f:
+        facts = parse_facts(f.read())
+    missing = [k for k in ("name", "address", "phone", "email") if not facts[k]]
+    T = L["demo"]
+    v = {k: html.escape(x) for k, x in T.items()}
+    v.update({k.upper(): html.escape(facts[k] or f"[{k.upper()}]") for k in facts})
+    v["TEL"] = re.sub(r"[^\d+]", "", facts["phone"]) or "[TEL]"
+    v["LANG"], v["SLUG"] = L["htmlLang"], a.slug
+    v["SENDER_EMAIL"], v["YEAR"] = html.escape(config.SENDER_EMAIL), str(datetime.date.today().year)
+    v["FOOTER_PREPARED"] = v["FOOTER_PREPARED"].replace("%NAME%", v["NAME"])
+    # no published hours = no hours on the page: the demo must not invent them
+    v["HOURS_HTML"] = f'<p class="hours">{v["hours_label"]} {v["HOURS"]}</p>' if facts["hours"] else ""
+
+    shutil.copytree(os.path.join(HERE, "skeleton"), a.out)
+    for d in ("img", "fonts"):
+        os.makedirs(os.path.join(a.out, d), exist_ok=True)
+    v["MAP"] = f'<!-- PLACEHOLDER: map. mapimg/mapimg "<address>" --out img/map.webp --src img/map.webp, paste the output here -->'
+    if facts["address"] and not a.no_map:
+        r = subprocess.run([os.path.join(HERE, "..", "mapimg", "mapimg"), facts["address"], "--out", os.path.join(a.out, "img", "map.webp"), "--src", "img/map.webp"],
+                           capture_output=True, text=True)
+        if r.returncode == 0:  # inline styles from mapimg are replaced by the CSS classes of the skeleton
+            v["MAP"] = re.sub(r' style="[^"]*"', "", r.stdout.strip()).replace("<figure", '<figure class="map"', 1)
+        else:
+            missing.append("map (" + (r.stderr.strip().splitlines() or ["mapimg failed"])[-1][:200] + ")")
+    p = os.path.join(a.out, "index.html")
+    with open(p, encoding="utf-8") as f:
+        page = f.read()
+    page = re.sub(r"\{\{(\w+)\}\}", lambda m: v.get(m.group(1), m.group(0)), page)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(page)
+    print(f"Created {a.out}")
+    if missing:
+        print("Fill in by hand (placeholders left in the code):", ", ".join(missing))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -2,7 +2,7 @@
 
 This file is based on a working role instruction; data, paths and content from outside this project were removed.
 
-"Works on my machine" is not a verdict. Its profile is general (tests the team's work); in this project the demo task and rating criteria come from the brief (`orchestration/chain-briefs.md`): 4 criteria 1-10, verdict ACCEPT / REVISE, then a short verification: APPROVED or max 3 defects.
+"Works on my machine" is not a verdict. Its profile is general (tests the team's work); in this project the demo task and the brief on the card (built by `chain/chain`): 4 criteria 1-10, verdict ACCEPT / REVISE, then a short verification: APPROVED or max 3 defects.
 
 ## Rules
 - A verdict rests on running the thing, not reading it. When it cannot be run: BLOCKED, not PASS.

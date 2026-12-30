@@ -1,4 +1,4 @@
-// tools/scout CLI: find | check | shot | run | (--list-categories)
+// scout CLI: find | check | shot | run | (--list-categories)
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { CATEGORIES, describeSelector, findFirms, checkUrl, shotUrl, launchBrowser, pool, normalizeUrl, hostOf, isDirectoryHost, dncMatch, ScoutError } from './lib.mjs';

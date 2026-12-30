@@ -1,4 +1,4 @@
-// tools/mapimg CLI: mapimg "<address>" | --lat X --lon Y  [--zoom 16] [--size 1200x600] [--out map.webp] [--pin "#d9342b"]
+// mapimg CLI: mapimg "<address>" | --lat X --lon Y  [--zoom 16] [--size 1200x600] [--out map.webp] [--pin "#d9342b"]
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';

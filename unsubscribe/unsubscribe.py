@@ -7,14 +7,14 @@ import subprocess
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
 from site_locale import L
+import config
 
-HOME = os.path.expanduser("~")
-DATA = os.environ.get("UNSUBSCRIBE_DATA", f"{HOME}/.hermes/local-secrets/unsubscribe")  # outside the repo: tokens, queue, log
+DATA = os.environ.get("UNSUBSCRIBE_DATA", os.path.join(config.STATE, "unsubscribe"))  # never committed: tokens, queue, log
 TOKENS = os.environ.get("UNSUBSCRIBE_TOKENS", f"{DATA}/tokens.tsv")  # token<TAB>email<TAB>slug
 QUEUE = os.environ.get("UNSUBSCRIBE_QUEUE", f"{DATA}/demo-queue.txt")
 LOG = os.environ.get("UNSUBSCRIBE_LOG", f"{DATA}/unsubscribe.log")
-REPO = os.environ.get("UNSUBSCRIBE_REPO", f"{HOME}/projects/facelift-crew")
-WIKI = os.environ.get("UNSUBSCRIBE_WIKI", f"{HOME}/wiki-local-web")
+REPO = os.environ.get("UNSUBSCRIBE_REPO", config.REPO)
+WIKI = os.environ.get("UNSUBSCRIBE_WIKI", config.DATA)
 DRAIN = os.environ.get("UNSUBSCRIBE_DRAIN", os.path.join(os.path.dirname(os.path.realpath(__file__)), "unpublish-queue"))
 NOTE = "unsubscribed via link"
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{22}$")

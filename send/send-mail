@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""send-mail [--dry-run | --approve] <slug> [--followup]
+
+Sends one drafted mail over SMTP. Reads <data>/businesses/<slug>-draft.env (or -followup.env), the .txt body and the optional HTML.
+  --dry-run   prints the MIME message, sends nothing
+  --approve   for the HUMAN, in a real terminal: shows the whole mail and records an approval of exactly this text
+  (neither)   sends; needs MAIL_APPROVED_TASK=<card id> and a matching approval
+Exit codes: 0 ok, 1 refused (reason on stderr), 2 usage.
+The approval is a process gate, not authentication: anyone who can write to <data>/state can forge it."""
+import datetime, hashlib, json, os, re, smtplib, sys
+from email.message import EmailMessage
+from email.utils import formataddr, formatdate, make_msgid
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+import config
+
+
+def die(msg, code=1):
+    print("SEND FAIL:", msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def load(slug, kind):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
+        die("bad slug", 2)
+    base = f"{config.DATA}/businesses/{slug}"
+    env_file, txt_file = (f"{base}-followup.env", f"{base}-followup.txt") if kind == "followup" else (f"{base}-draft.env", f"{base}-mail.txt")
+    try:
+        env = dict(re.findall(r'^(\w+)="?(.*?)"?$', open(env_file, encoding="utf-8").read(), re.M))
+        text = open(txt_file, encoding="utf-8").read()
+        html = open(env["HTML_FILE"], encoding="utf-8").read() if env.get("HTML_FILE") else ""
+    except OSError as e:
+        die(f"draft incomplete: {e}")
+    to, subject = env.get("TO", ""), env.get("SUBJECT", "")
+    if not re.fullmatch(r"[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[A-Za-z]{2,}", to):
+        die("TO must be exactly one e-mail address")
+    if not subject:
+        die("SUBJECT is empty")
+    if config.blocked(to):
+        die(f"{to} is on the do-not-contact list")
+    return env, to, subject, text, html
+
+
+def digest(to, subject, text, html):
+    return hashlib.sha256(json.dumps([to, subject, text, html]).encode()).hexdigest()
+
+
+def message(env, to, subject, text, html):
+    m = EmailMessage()
+    m["From"] = formataddr((config.SENDER_NAME, config.SENDER_EMAIL))
+    m["To"], m["Subject"] = to, subject
+    m["Date"] = formatdate(localtime=True)
+    m["Message-ID"] = make_msgid(domain=config.SENDER_EMAIL.rsplit("@", 1)[1])
+    if env.get("LIST_UNSUBSCRIBE") and env.get("LIST_UNSUBSCRIBE_POST"):
+        # set directly: the default header folding would mangle the long URL
+        m.add_header("List-Unsubscribe", env["LIST_UNSUBSCRIBE"])
+        m.add_header("List-Unsubscribe-Post", env["LIST_UNSUBSCRIBE_POST"])
+    m.set_content(text)
+    if html:
+        m.add_alternative(html, subtype="html")
+    return m
+
+
+def sent_lines():
+    try:
+        return open(config.SENT_LOG, encoding="utf-8").read().splitlines()
+    except FileNotFoundError:
+        return []
+
+
+def deliver(msg):
+    host, port = config.get("smtp", "host"), int(config.get("smtp", "port", 465))
+    security, user = config.get("smtp", "security", "ssl"), config.get("smtp", "user")
+    if not host:
+        die("smtp.host is empty in config.toml")
+    if security not in ("ssl", "starttls", "none"):
+        die("smtp.security must be ssl, starttls or none")
+    if security == "none" and host not in ("127.0.0.1", "localhost"):
+        die("smtp.security = none is only allowed for a local test server")
+    server = smtplib.SMTP_SSL(host, port, timeout=60) if security == "ssl" else smtplib.SMTP(host, port, timeout=60)
+    with server as s:
+        if security == "starttls":
+            s.starttls(context=__import__("ssl").create_default_context())
+        if user:
+            with open(config.path(config.get("smtp", "password_file")), encoding="utf-8") as f:
+                s.login(user, f.readline().rstrip("\n"))
+        s.send_message(msg)
+
+
+def main(argv):
+    flags = {a for a in argv if a.startswith("--")}
+    args = [a for a in argv if not a.startswith("--")]
+    if len(args) != 1 or flags - {"--dry-run", "--approve", "--followup"} or {"--dry-run", "--approve"} <= flags:
+        die(__doc__.split("\n")[0], 2)
+    slug, kind = args[0], "followup" if "--followup" in flags else "mail"
+    env, to, subject, text, html = load(slug, kind)
+    approval = f"{config.STATE}/approvals/{slug}-{kind}.json"
+
+    if "--dry-run" in flags:
+        print(message(env, to, subject, text, html).as_string())
+        print("DRY-RUN: nothing was sent", file=sys.stderr)
+        return 0
+
+    if "--approve" in flags:
+        if not sys.stdin.isatty():
+            die("--approve needs a human at a terminal")
+        print(f"From: {config.SENDER_NAME} <{config.SENDER_EMAIL}>\nTo: {to}\nSubject: {subject}\n\n{text}")
+        if html:
+            print(f"HTML version (open it in a browser): {env['HTML_FILE']}")
+        if input("\nType the recipient address to approve sending exactly this mail: ").strip().lower() != to.lower():
+            die("not approved")
+        os.makedirs(os.path.dirname(approval), mode=0o700, exist_ok=True)
+        with open(approval, "w", encoding="utf-8") as f:
+            json.dump({"sha256": digest(to, subject, text, html), "at": datetime.datetime.now().isoformat(timespec="seconds")}, f)
+        print("Approved. Now unblock the send card.")
+        return 0
+
+    task = os.environ.get("MAIL_APPROVED_TASK", "")
+    if not re.fullmatch(r"[\w-]+", task):
+        die("MAIL_APPROVED_TASK=<id of the send card> is required")
+    try:
+        approved = json.load(open(approval))["sha256"]
+    except (OSError, ValueError, KeyError):
+        die(f"not approved by a human: the owner runs `send/send-mail --approve {slug}` first")
+    if approved != digest(to, subject, text, html):
+        die("the draft changed after approval; it has to be approved again")
+
+    os.makedirs(config.STATE, mode=0o700, exist_ok=True)
+    import fcntl
+    with open(f"{config.STATE}/send.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        lines = sent_lines()
+        # one mail plus at most one follow-up per address, also across respawned workers
+        if any(f" to={to.lower()} " in l.lower() and f" kind={kind} " in l for l in lines):
+            die(f"{to} already got a {kind} (see {config.SENT_LOG})")
+        today = datetime.date.today().isoformat()
+        if sum(l.startswith(today) for l in lines) >= int(config.get("limits", "mails_per_day", 10)):
+            die("daily limit reached")
+        msg = message(env, to, subject, text, html)
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        record = f"{stamp} to={to} approved={task} kind={kind} msgid={msg['Message-ID']}"
+        # logged before the SMTP call: after a crash mid-send a retry must not mail twice
+        with open(config.SENT_LOG, "a", encoding="utf-8") as f:
+            f.write(record + "\n")
+        try:
+            deliver(msg)
+        except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPAuthenticationError, smtplib.SMTPConnectError, ConnectionRefusedError, FileNotFoundError, SystemExit) as e:
+            # certainly not sent: free the address again
+            with open(config.SENT_LOG, "w", encoding="utf-8") as f:
+                f.write("".join(l + "\n" for l in lines))
+            if isinstance(e, SystemExit):
+                raise
+            die(f"not sent: {type(e).__name__}: {e}")
+        except (smtplib.SMTPException, OSError) as e:
+            die(f"delivery state UNKNOWN ({type(e).__name__}: {e}); check the mailbox before touching {config.SENT_LOG}")
+    os.remove(approval)
+    print(f"Message-ID: {msg['Message-ID']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

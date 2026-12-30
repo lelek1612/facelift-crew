@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// tools/check: the demo is measured by a script, not a model. Usage and description in README.md.
+// check: the demo is measured by a script, not a model. Usage and description in README.md.
 import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { probe, scrollThrough } from './probe.mjs';
 import { L } from '../lib/locale.mjs';
+import { SENDER_EMAIL } from '../lib/config.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WIDTHS = [
@@ -94,7 +95,7 @@ async function main() {
   const t0 = Date.now();
   const args = parseArgs(process.argv.slice(2));
   if (args.help || !args.dir) {
-    console.log('Usage: tools/check/check <demo-dir> [--url http://127.0.0.1:PORT/] [--out results-dir] [--no-lighthouse] [--pii file]');
+    console.log('Usage: check/check <demo-dir> [--url http://127.0.0.1:PORT/] [--out results-dir] [--no-lighthouse] [--pii file]');
     process.exit(args.help ? 0 : 2);
   }
   const root = path.resolve(args.dir);
@@ -385,7 +386,7 @@ async function main() {
       const rel = path.relative(root, f);
       const buf = await fsp.readFile(f);
       // Exception: the project address in the demo footer (check 9 requires it). Replaced with the same number of characters so line numbers still match.
-      const maskAllowed = (t) => t.replace(/contact@example\.com/gi, (m) => 'x'.repeat(m.length));
+      const maskAllowed = (t) => t.replace(new RegExp(escRe(SENDER_EMAIL), 'gi'), (m) => 'x'.repeat(m.length));
       const utf = maskAllowed(buf.toString('utf8'));
       const lat = maskAllowed(buf.toString('latin1')); // binary files (image metadata, fonts)
       for (const { re, label } of res) {
@@ -405,8 +406,8 @@ async function main() {
   {
     const c = C.notice;
     // Text that must appear in the footer of a demo (from the language pack).
-    const need = [...L.footerPhrases, 'contact@example.com'];
-    const COPY = '© 2026';
+    const need = [...L.footerPhrases, SENDER_EMAIL];
+    const COPY = `© ${new Date().getFullYear()}`;
     const minRatios = [];
     for (const rel of pages) {
       const n = data[rel][390].notice;
@@ -523,14 +524,14 @@ async function main() {
     .sort((a, b) => a.priority.localeCompare(b.priority) || a.check - b.check);
   const elapsedMs = Date.now() - t0;
   const result = {
-    tool: 'tools/check 1.0.0', demo: root, url: base, startedAt: new Date(t0).toISOString(), elapsedMs,
+    tool: 'check 1.0.0', demo: root, url: base, startedAt: new Date(t0).toISOString(), elapsedMs,
     widths: WIDTHS.map((x) => x.w), pages, mainPage,
     status: checks.some((c) => c.status === 'FAIL') ? 'FAIL' : 'PASS',
     checks, failures, screenshots: shots.map((s) => path.basename(s)),
   };
   await fsp.writeFile(path.join(outDir, 'check-result.json'), JSON.stringify(result, null, 2));
 
-  console.log(`tools/check: ${root}  (${pages.length} pages, ${(elapsedMs / 1000).toFixed(1)} s)`);
+  console.log(`check: ${root}  (${pages.length} pages, ${(elapsedMs / 1000).toFixed(1)} s)`);
   for (const c of checks) console.log(`[${c.status}] ${String(c.id).padStart(2)}. ${c.name}: ${c.summary}`);
   if (failures.length) {
     console.log('\nERRORS (P0 blocks publishing, P1 acceptance criteria, P2 quality):');
@@ -546,4 +547,4 @@ async function main() {
   process.exit(result.status === 'FAIL' ? 1 : 0);
 }
 
-main().catch((e) => { console.error('tools/check: error: ' + (e && e.message ? e.message : e)); process.exit(2); });
+main().catch((e) => { console.error('check: error: ' + (e && e.message ? e.message : e)); process.exit(2); });

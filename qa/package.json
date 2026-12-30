@@ -2,8 +2,7 @@
   "name": "local-web-qa",
   "version": "1.0.0",
   "private": true,
-  "description": "Mechanical part of demo QA for the Reviewer (tools/qa), no model",
+  "description": "Mechanical part of demo QA for the Reviewer (qa), no model",
   "type": "module",
-  "engines": { "node": ">=20" },
-  "scripts": { "test": "node --test test/qa.test.mjs" }
+  "engines": { "node": ">=20" }
 }

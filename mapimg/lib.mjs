@@ -1,4 +1,4 @@
-// tools/mapimg: static OSM map with a pin. Node stdlib only; the image is composed by Chromium from playwright-core (tools/check).
+// mapimg: static OSM map with a pin. Node stdlib only; the image is composed by Chromium from playwright-core (check).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,9 +6,10 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { L } from '../lib/locale.mjs';
+import { SENDER_EMAIL } from '../lib/config.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const CONTACT_EMAIL = 'contact@example.com';
+export const CONTACT_EMAIL = SENDER_EMAIL;
 export const UA = `facelift-crew-mapimg/1.0 (${CONTACT_EMAIL})`;
 export const TILE_SIZE = 256;
 export const MAX_TILES = 24; // 1200x600 at z16 is 15-24 tiles; more = image/zoom too large, not downloaded
@@ -173,7 +174,7 @@ export async function fetchTiles(plan, opts = {}) {
 export function launchBrowser() {
   const req = createRequire(path.resolve(HERE, '../check/package.json'));
   let pw;
-  try { pw = req('playwright-core'); } catch { throw new MapError('playwright-core missing: run `npm ci` in tools/check'); }
+  try { pw = req('playwright-core'); } catch { throw new MapError('playwright-core missing: run `npm ci` in check'); }
   return pw.chromium.launch({ args: ['--no-sandbox'] });
 }
 

@@ -18,5 +18,11 @@ Finding businesses with weak websites (old site, no mobile), contact research, m
 ## Mail tone
 In English, short and polite. Concrete: what I noticed, what I did, the link, one question. About 120 words.
 
+## Commands (repository root; see "Where things are" below)
+- Search: ask Scout (a kanban card for the scout profile), or `scout/scout run <category> --near "<town>"`.
+- Start a chain, only after the owner says "go": `chain/chain <slug> --name "<Business>" --url <url>` (check with `--dry-run` first).
+- After a chain: `report/report <slug>`. "Don't write again": add the address to `do-not-contact.csv`, `publish/demo remove <slug>`.
+- Never run `send/send-mail` (neither sending nor `--approve`).
+
 ## Escalation and reporting
 Context → Options → Recommendation. To the owner: prices, replies from interested businesses, everything public. The smallest change that satisfies the request; the report lists every change and everything not checked.

@@ -1,0 +1,3 @@
+# One pattern per line, case-insensitive; "re:" prefix = regular expression.
+# Copy to pii-patterns.txt (the installer does it) and add what must never appear in a demo.
+EXAMPLE-FORBIDDEN-123

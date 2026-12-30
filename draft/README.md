@@ -6,4 +6,4 @@
 4. A/B test: without `--variant` the assignment follows the parity of the sha1 of the slug.
 5. `live-check.mjs <url>` checks the observation live (through `scout/`); if the tool fails, the fallback text is used, no guessing.
 6. Every draft gets an unsubscribe token (file outside the repo; `unsubscribe/` service).
-7. It will not run on its own: the HTML templates and footers (`mail-templates/`), `send-mail.sh` and this tool's tests are not part of the repo. Prices in the text are `[PRICE]` placeholders.
+7. Templates: `mail-templates/`. The dry run calls `send/send-mail --dry-run <slug>`; sending needs the owner's approval (`send/README.md`). Prices come from `[pricing]` in `config.toml`; empty = no offer paragraph. The mail text is English.

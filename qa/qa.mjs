@@ -1,4 +1,4 @@
-// tools/qa: the mechanical part of demo QA for the Reviewer. No model; short PASS/FAIL/unverified report.
+// qa: the mechanical part of demo QA for the Reviewer. No model; short PASS/FAIL/unverified report.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +24,7 @@ function parseArgs(argv) {
     else if (v === '--forbid') a.forbid = argv[++i] || '';
     else if (v === '--out') a.out = argv[++i];
     else if (v === '--no-lighthouse') a.lighthouse = false;
-    else if (v === '--no-check') a.check = false; // for tests only: skips tools/check
+    else if (v === '--no-check') a.check = false; // for tests only: skips check
     else if (!a.dir && !v.startsWith('--')) a.dir = v;
     else { a.help = true; }
   }
@@ -33,13 +33,13 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2));
 if (args.help || !args.dir || !args.facts) {
-  console.log('Usage: tools/qa/qa <demo-dir> --facts <facts-file.md> [--forbid "phrase1|phrase2"] [--out dir] [--no-lighthouse]');
+  console.log('Usage: qa/qa <demo-dir> --facts <facts-file.md> [--forbid "phrase1|phrase2"] [--out dir] [--no-lighthouse]');
   process.exit(args.help && !args.dir ? 0 : 2);
 }
 const root = path.resolve(args.dir);
 const outDir = path.resolve(args.out || `qa-result-${path.basename(root)}`);
-if (!fs.existsSync(path.join(root, 'index.html'))) { console.error(`tools/qa: ${root}/index.html not found`); process.exit(2); }
-if (!fs.existsSync(args.facts)) { console.error(`tools/qa: facts file ${args.facts} not found`); process.exit(2); }
+if (!fs.existsSync(path.join(root, 'index.html'))) { console.error(`qa: ${root}/index.html not found`); process.exit(2); }
+if (!fs.existsSync(args.facts)) { console.error(`qa: facts file ${args.facts} not found`); process.exit(2); }
 fs.mkdirSync(outDir, { recursive: true });
 
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
@@ -125,7 +125,8 @@ function checkForbidden() {
   else if (!copies.length) fail(r, `l.${fl} footer without a “© 2026” line`);
   for (const c of copies) {
     const t = c[1].replace(/&nbsp;|\s+/g, ' ').trim();
-    if (t !== '© 2026') fail(r, `l.${lineOf(html, foot.index + c.index)} footer: “${t}”, must be just “© 2026”`);
+    const want = `© ${new Date().getFullYear()}`;
+    if (t !== want) fail(r, `l.${lineOf(html, foot.index + c.index)} footer: “${t}”, must be just “${want}”`);
   }
   r.note = `${pats.length} patterns, ${textFiles.length} files`;
 }
@@ -224,7 +225,7 @@ async function browserPhase(imgs, imgR, formR) {
   const r6 = check(6, '768 px screen');
   let chromium;
   try { chromium = createRequire(import.meta.url)(createRequire(import.meta.url).resolve('playwright-core', { paths: [CHECK] })).chromium; } catch (e) {
-    for (const x of [imgR, formR, r6]) unv(x, `browser measurement skipped: playwright-core missing in tools/check/node_modules (${e.code || e.message})`);
+    for (const x of [imgR, formR, r6]) unv(x, `browser measurement skipped: playwright-core missing in check/node_modules (${e.code || e.message})`);
     return;
   }
   const server = await serve();
@@ -304,7 +305,7 @@ async function browserPhase(imgs, imgR, formR) {
   } finally { await browser.close(); server.close(); }
 }
 
-// ---- tools/check
+// ---- check
 function runCheck() {
   const cdir = path.join(outDir, 'check');
   const a = [path.join(CHECK, 'check'), root, '--out', cdir];
@@ -312,7 +313,7 @@ function runCheck() {
   const p = spawnSync(a[0], a.slice(1), { encoding: 'utf8', timeout: 240000 });
   const lines = [];
   const jf = path.join(cdir, 'check-result.json');
-  if (p.status === 2 || p.error || !fs.existsSync(jf)) return { lines: [`[??] tools/check gave no result (code ${p.status}): ${(p.stderr || p.error || '').toString().trim().split('\n').pop()}`], shots: [], fail: false };
+  if (p.status === 2 || p.error || !fs.existsSync(jf)) return { lines: [`[??] check gave no result (code ${p.status}): ${(p.stderr || p.error || '').toString().trim().split('\n').pop()}`], shots: [], fail: false };
   const j = JSON.parse(fs.readFileSync(jf, 'utf8'));
   const p01 = j.failures.filter((f) => /^P[01]$/.test(f.priority));
   for (const f of p01) lines.push(`[FAIL] ${f.priority} [${f.key}] ${f.text}`);
@@ -343,14 +344,14 @@ try {
 results.sort((a, b) => a.id - b.id);
 const ck = args.check ? runCheck() : null;
 
-const out = [`tools/qa: ${root}`, `facts: ${args.facts}`];
+const out = [`qa: ${root}`, `facts: ${args.facts}`];
 const mark = { PASS: '[PASS]', FAIL: '[FAIL]', '??': '[??]  ' };
 for (const r of results) {
   out.push(`${mark[r.status]} ${r.id}. ${r.name}${r.note ? ` (${r.note})` : ''}`);
   for (const it of r.items.slice(0, 5)) out.push(`       - ${it}`);
   if (r.items.length > 5) out.push(`       - … and ${r.items.length - 5} more`);
 }
-if (ck) { out.push('--- tools/check ---', ...ck.lines); }
+if (ck) { out.push('--- check ---', ...ck.lines); }
 const anyFail = results.some((r) => r.status === 'FAIL') || (ck && ck.fail);
 const unvCount = results.filter((r) => r.status === '??').length;
 out.push(`RESULT: ${anyFail ? 'FAIL' : 'PASS'}${unvCount ? `, ${unvCount}× unverified` : ''}`);

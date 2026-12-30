@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Wrapper: Node >= 20, no global installs. Chromium (image composing) comes from tools/check/node_modules.
+# Wrapper: Node >= 20, no global installs. Chromium (image composing) comes from check/node_modules.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 exec node "$DIR/mapimg.mjs" "$@"

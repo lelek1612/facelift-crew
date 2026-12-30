@@ -2,10 +2,9 @@
   "name": "local-web-check",
   "version": "1.0.0",
   "private": true,
-  "description": "Measurement script for demos (tools/check): a script does the measuring, not a model",
+  "description": "Measurement script for demos (check): a script does the measuring, not a model",
   "type": "module",
   "engines": { "node": ">=20" },
-  "scripts": { "test": "node --test test/check.test.mjs" },
   "dependencies": {
     "chrome-launcher": "1.2.2",
     "lighthouse": "12.8.2",

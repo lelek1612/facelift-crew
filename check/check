@@ -3,7 +3,7 @@
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ ! -d "$DIR/node_modules/playwright-core" ]; then
-  echo "tools/check: first run, npm ci in $DIR (needs internet)" >&2
+  echo "check: first run, npm ci in $DIR (needs internet)" >&2
   (cd "$DIR" && npm ci --no-audit --no-fund --loglevel=error)
 fi
 exec node "$DIR/check.mjs" "$@"

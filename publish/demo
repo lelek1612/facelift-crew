@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""demo publish <slug> <dir> [--allow-js] [--check] | demo remove <slug> | demo expire [--run]
+
+Publishes a static demo to <webroot>/demo/<random token>/ on this machine, records it in <data>/manifest.tsv
+(slug, token, issued, expires, status) and removes or expires it. The web server must send `X-Robots-Tag: noindex`.
+Exit codes: 0 ok, 1 refused, 2 validation failed, 3 published but the URL check failed."""
+import datetime, fcntl, os, re, secrets, shutil, sys, tempfile, urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+import config
+
+SLUG = re.compile(r"[a-z0-9]([a-z0-9-]{0,48}[a-z0-9])?")
+TOKEN = re.compile(r"[0-9a-f]{24}")
+EXTS = {"html", "css", "svg", "png", "jpg", "jpeg", "webp", "woff2", "ico", "txt"}
+MAX_BYTES = 10 * 1024 * 1024
+HEADER = ["slug", "token", "issued", "expires", "status"]
+DEMOS = os.path.join(config.WEBROOT, "demo")
+
+
+def die(msg, code=1):
+    print("DEMO FAIL:", msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def validate(src, allow_js):
+    errors, size = [], 0
+    exts = EXTS | ({"js"} if allow_js else set())
+    if not os.path.isfile(os.path.join(src, "index.html")):
+        errors.append("no index.html")
+    for root, dirs, files in os.walk(src):
+        for name in dirs + files:
+            p = os.path.join(root, name)
+            rel = os.path.relpath(p, src)
+            if name.startswith("."):
+                errors.append(f"hidden entry: {rel}")
+            if os.path.islink(p):
+                errors.append(f"symlink: {rel}")
+            elif name in files:
+                ext = name.rsplit(".", 1)[-1].lower()
+                size += os.path.getsize(p)
+                if ext not in exts:
+                    errors.append(f"file type not allowed: {rel}")
+                elif ext in ("html", "css", "svg", "js"):
+                    text = open(p, encoding="utf-8", errors="replace").read()
+                    if re.search(r"""(\b(src|srcset|poster|data|action)\s*=\s*["']?(https?:)?//|<link[^>]+href\s*=\s*["']?(https?:)?//|@import[^;]*//|url\(\s*["']?(https?:)?//)""", text, re.I):
+                        errors.append(f"external resource: {rel}")
+                    if re.search(r"""(\b(src|href|poster|action)\s*=\s*["']/(?!/)|url\(\s*["']?/(?!/))""", text, re.I):
+                        errors.append(f"absolute path (breaks under /demo/<token>/): {rel}")
+    if size > MAX_BYTES:
+        errors.append(f"demo is {size} bytes, limit {MAX_BYTES}")
+    return errors
+
+
+def rows():
+    try:
+        return [l.split("\t") for l in open(config.MANIFEST, encoding="utf-8").read().splitlines()[1:] if l]
+    except FileNotFoundError:
+        return []
+
+
+def save(table):
+    tmp = config.MANIFEST + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("".join("\t".join(r) + "\n" for r in [HEADER, *table]))
+    os.replace(tmp, config.MANIFEST)
+
+
+def drop(row, status):
+    """Deletes the demo directory of a manifest row; only a well-formed token inside DEMOS is ever removed."""
+    if not TOKEN.fullmatch(row[1]):
+        die("refusing to delete: bad token in the manifest")
+    target = os.path.join(DEMOS, row[1])
+    if os.path.islink(target):
+        die(f"refusing to delete a symlink: {target}")
+    if os.path.isdir(target):
+        shutil.rmtree(target)
+    row[1], row[4] = "-", status
+
+
+def smoke(url):
+    try:
+        with urllib.request.urlopen(url, timeout=15) as r:
+            return r.status == 200 and "noindex" in (r.headers.get("X-Robots-Tag") or "").lower(), f"HTTP {r.status}, X-Robots-Tag: {r.headers.get('X-Robots-Tag')}"
+    except Exception as e:
+        return False, str(e)
+
+
+def publish(slug, src, allow_js, check):
+    if not SLUG.fullmatch(slug):
+        die("bad slug")
+    src = os.path.realpath(src)
+    errors = validate(src, allow_js)
+    if errors:
+        die("validation failed:\n  " + "\n  ".join(errors), 2)
+    if check:
+        print("Validation OK")
+        return 0
+    table = rows()
+    if any(r[0] == slug and r[4] == "published" for r in table):
+        die(f"'{slug}' already has an active demo; run `demo remove {slug}` first")
+    token = secrets.token_hex(12)
+    os.makedirs(DEMOS, exist_ok=True)
+    stage = tempfile.mkdtemp(dir=config.WEBROOT, prefix=".stage-")
+    shutil.copytree(src, stage, dirs_exist_ok=True)
+    for root, _, files in os.walk(stage):
+        os.chmod(root, 0o755)
+        for name in files:
+            os.chmod(os.path.join(root, name), 0o644)
+    os.rename(stage, os.path.join(DEMOS, token))
+    today = datetime.date.today()
+    expires = today + datetime.timedelta(days=int(config.get("server", "demo_days", 21)))
+    save(table + [[slug, token, today.isoformat(), expires.isoformat(), "published"]])
+    url = f"{config.DEMO_BASE}/demo/{token}/"
+    print(f"Published: {slug} (expires {expires})\nURL: {url}")
+    ok, detail = smoke(url)
+    print(f"URL check {'OK' if ok else 'FAILED, do not send the link until it works'}: {detail}")
+    return 0 if ok else 3
+
+
+def main(argv):
+    flags = {a for a in argv if a.startswith("--")}
+    args = [a for a in argv if not a.startswith("--")]
+    cmd = args.pop(0) if args else ""
+    if (cmd, len(args)) not in (("publish", 2), ("remove", 1), ("expire", 0)) or flags - {"--allow-js", "--check", "--run"}:
+        die(__doc__.split("\n")[0])
+    os.makedirs(config.DATA, exist_ok=True)
+    with open(config.MANIFEST + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if cmd == "publish":
+            return publish(args[0], args[1], "--allow-js" in flags, "--check" in flags)
+        table = rows()
+        if cmd == "remove":
+            hit = [r for r in table if r[0] == args[0] and r[4] == "published"]
+            if not hit:
+                die(f"no active demo for '{args[0]}'")
+            for r in hit:
+                drop(r, "removed")
+            save(table)
+            print(f"Removed demo '{args[0]}'")
+            return 0
+        due = [r for r in table if r[4] == "published" and r[3] <= datetime.date.today().isoformat()]
+        for r in due:
+            if "--run" in flags:
+                drop(r, "expired")
+            print(f"{'expired' if '--run' in flags else 'would expire'}: {r[0]}")
+        if "--run" in flags and due:
+            save(table)
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

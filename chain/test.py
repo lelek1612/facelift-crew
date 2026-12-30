@@ -28,13 +28,15 @@ elif verb == "notify-subscribe" and not os.environ.get("FAKE_NOSUB"):
 
 class Chain(unittest.TestCase):
     def run_chain(self, *extra, env=None):
-        return subprocess.run([sys.executable, CHAIN, *ARGS, *extra], capture_output=True, text=True, env={**os.environ, **(env or {})})
+        return subprocess.run([sys.executable, CHAIN, *ARGS, *extra], capture_output=True, text=True,
+                              env={**os.environ, "FACELIFT_CONFIG": "/dev/null", "CHAIN_CHAT_ID": "000000000", **(env or {})})
 
     def test_dry_run_plan(self):
         r = self.run_chain("--dry-run", "--show-bodies")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.count("\n[") + 1, 8)
         self.assertNotRegex(r.stdout, r"\{(slug|business|reviewer|fix|verif|mailer|similar|place)\}")
+        self.assertNotIn("9:00", r.stdout)  # the demo must not invent opening hours
         self.assertIn("--initial-status blocked", r.stdout)
         self.assertIn("MAIL_APPROVED_TASK=<id:mailer>", r.stdout)
         self.assertIn("only <id:draft>", r.stdout)
@@ -42,9 +44,13 @@ class Chain(unittest.TestCase):
             self.assertRegex(r.stdout, rf"\[{k}\s*\].*--skill hallmark --skill design-md --skill modern-web-guidance")
         self.assertEqual(r.stdout.count("modern-web-guidance --"), 0)
         self.assertEqual(r.stdout.count("--skill modern-web-guidance"), 2)
-        self.assertEqual(r.stdout.count("whether you used it (search/retrieve)"), 2)
         r = self.run_chain("--dry-run", "--no-hallmark")
         self.assertIn("--skill frontend-design --skill design-md --skill modern-web-guidance", r.stdout)
+
+    def test_without_chat_id_no_subscription(self):
+        r, calls = self.full(CHAIN_CHAT_ID="")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([c[0] for c in calls], ["create"] * 8 + ["edit"])
 
     def full(self, *extra, **env):
         d = tempfile.mkdtemp()

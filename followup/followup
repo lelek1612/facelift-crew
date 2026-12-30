@@ -7,9 +7,10 @@ no reply/bounce/entry in do-not-contact.csv, at least 7 days since sending, demo
 import os, re, subprocess, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "feedback"))
 import fblib as F
-DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # one place: lib/demo_base
+import config
+DEMO_BASE = config.DEMO_BASE
 
-SEND = os.environ.get("FB_SEND", os.path.expanduser("~/.hermes/profiles/mailer/mail/send-mail.sh"))
+SEND = os.environ.get("FB_SEND", os.path.join(config.REPO, "send", "send-mail"))
 def die(msg): print("FOLLOWUP FAIL:", msg); sys.exit(1)
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -56,11 +57,11 @@ It will disappear by itself on {F.long_date(exp)}. If you would like to look at 
 If this is of no interest, please send a short “no, thank you” and I will not write again.
 
 Kind regards,
-First Last
+{config.SENDER_NAME}
 """
 if preview: print(f"To: {m['to']}\nSubject: {subject}\n\n{body}PREVIEW: nothing was written"); sys.exit(0)
 open(f"{base}-followup.txt", "w", encoding="utf-8").write(body)
 open(f"{base}-followup.env", "w", encoding="utf-8").write(f'TO="{m["to"]}"\nSUBJECT="{subject}"\nDEMO="{url}"\nEXPIRES="{exp}"\n')
-r = subprocess.run([SEND, "--dry-run", "outreach", m["to"], subject, f"{base}-followup.txt"], capture_output=True, text=True)
+r = subprocess.run([SEND, "--dry-run", slug, "--followup"], capture_output=True, text=True)
 if r.returncode: die("dry-run: " + (r.stdout + r.stderr)[-300:])
 print(f"FOLLOWUP OK\nTo: {m['to']}\nSubject: {subject}\nDemo: {url} (expires {exp})\nDry-run: OK\nFile: {base}-followup.txt")

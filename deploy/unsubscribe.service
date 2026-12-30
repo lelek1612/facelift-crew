@@ -1,0 +1,10 @@
+# systemd user unit: copy to ~/.config/systemd/user/, fix the path, `systemctl --user enable --now unsubscribe`.
+[Unit]
+Description=facelift-crew unsubscribe service
+
+[Service]
+ExecStart=/usr/bin/env python3 /path/to/facelift-crew/unsubscribe/unsubscribe.py
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,14 @@
+# Example web server for demos and unsubscribe links. Replace both placeholders, then `caddy run --config deploy/Caddyfile`.
+# Caddy obtains the TLS certificate itself; the domain must already point to this machine.
+{$DEMO_DOMAIN} {
+	handle /unsubscribe/* {
+		reverse_proxy 127.0.0.1:8089
+	}
+	@demo path_regexp ^/demo/[0-9a-f]{24}(/.*)?$
+	handle @demo {
+		header X-Robots-Tag "noindex, nofollow"
+		root * {$DEMO_WEBROOT}
+		file_server
+	}
+	respond 404
+}

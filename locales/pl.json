@@ -133,5 +133,33 @@
     "tlen.pl",
     "vp.pl",
     "gazeta.pl"
-  ]
+  ],
+  "demo": {
+    "skip": "Przejdź do treści",
+    "menu": "Menu",
+    "nav_label": "Główne",
+    "offer": "Oferta",
+    "about": "O firmie",
+    "contact": "Kontakt",
+    "call": "Zadzwoń",
+    "write": "Napisz e-mail",
+    "hours_label": "Godziny otwarcia",
+    "phone": "Telefon",
+    "address": "Adres",
+    "sent": "Wersja pokazowa: wiadomość nie została wysłana. Na prawdziwej stronie trafiłaby do firmy.",
+    "again": "Napisz kolejną wiadomość",
+    "fix_fields": "Popraw zaznaczone pola i spróbuj ponownie.",
+    "f_name": "Imię",
+    "e_name": "Wpisz imię.",
+    "e_phone": "Wpisz numer telefonu.",
+    "e_phone_bad": "Wpisz numer cyframi, spacje są dozwolone.",
+    "f_message": "Wiadomość",
+    "e_message": "Napisz kilka słów.",
+    "send": "Wyślij wiadomość",
+    "form_note": "Formularz pokazowy: wiadomość nie zostanie wysłana.",
+    "footer_version": "Wersja pokazowa.",
+    "FOOTER_PREPARED": "To propozycja projektu strony przygotowana dla firmy %NAME%.",
+    "footer_rights": "Nie jest to oficjalna strona firmy. Układ, kod i oprawa graficzna to praca autora projektu. Kopiowanie i publikowanie bez umowy nie jest dozwolone.",
+    "footer_contact": "Chcesz taką stronę? Napisz:"
+  }
 }

@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""unpublish-queue: removes the demo of every slug that unsubscribed. A slug without an active demo leaves the queue,
+any other failure keeps it queued. Exit codes: 0 queue empty, 1 some slug failed."""
+import os, subprocess, sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+import config
+
+QUEUE = os.environ.get("UNSUBSCRIBE_QUEUE", os.path.join(config.STATE, "unsubscribe", "demo-queue.txt"))
+if not os.path.exists(QUEUE):
+    sys.exit(0)
+left = []
+for slug in dict.fromkeys(open(QUEUE).read().split()):
+    r = subprocess.run([os.path.join(HERE, "..", "publish", "demo"), "remove", slug], capture_output=True, text=True)
+    if r.returncode == 0 or "no active demo" in r.stderr:
+        print(f"{slug}: ok")
+    else:
+        print(f"{slug}: FAIL {r.stderr.strip()[:200]}")
+        left.append(slug)
+with open(QUEUE, "w") as f:
+    f.write("".join(s + "\n" for s in left))
+sys.exit(1 if left else 0)

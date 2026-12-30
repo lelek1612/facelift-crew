@@ -1,18 +1,26 @@
 #!/usr/bin/env python3
 """draft <slug> [--name NAME] [--variant a|b|v4]: builds a mail draft (no model, sends nothing).
 Reads: wiki businesses/<slug>.md (address, source, 'Name in mail'), manifest.tsv (link, date), demo (photos from the business's site),
-do-not-contact.csv. Writes: wiki businesses/<slug>-mail.txt, (v3) -mail.html and businesses/<slug>-draft.env (TO, SUBJECT, DEMO, EXPIRES, VARIANT, HTML_FILE, NO_MAILBOX_FOOTER, CERT_OFFER=1 when the mail has the https fix paragraph).
+do-not-contact.csv. Writes: wiki businesses/<slug>-mail.txt, (v3) -mail.html and businesses/<slug>-draft.env (TO, SUBJECT, DEMO, EXPIRES, VARIANT, HTML_FILE, CERT_OFFER=1 when the mail has the https fix paragraph).
 Exits with code 1 on a list entry, missing address, missing published demo or a dry-run error."""
-import csv, hashlib, html, json, os, re, secrets, subprocess, sys, datetime
-# the DRAFT_* variables are for tests (python3 draft/test.py)
-WIKI = os.environ.get("DRAFT_WIKI", os.path.expanduser("~/wiki-local-web"))
-REPO = os.environ.get("DRAFT_REPO", os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-MANIFEST = os.environ.get("DRAFT_MANIFEST", os.path.expanduser("~/local-web-deploy/manifest.tsv"))
-LIVE = os.environ.get("DRAFT_LIVE", os.path.join(os.path.dirname(os.path.realpath(__file__)), "live-check.mjs"))  # live check of the observation (variant b); the test substitutes a fake
-SEND = os.environ.get("DRAFT_SEND", os.path.expanduser("~/.hermes/profiles/mailer/mail/send-mail.sh"))
-DEMO_BASE = open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib", "demo_base")).read().strip()  # one place: lib/demo_base
-TOKENS = os.environ.get("DRAFT_TOKENS", os.path.expanduser("~/.hermes/local-secrets/unsubscribe/tokens.tsv"))  # token<TAB>email<TAB>slug, outside the repo; read by the `unsubscribe` service
-MAILID = os.environ.get("DRAFT_MAILID", os.path.join(REPO, "mail-templates"))  # HTML v3 templates (*.src.html) and footers; draft reads the sources, not the built files
+import hashlib, html, json, os, re, secrets, subprocess, sys, datetime
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+import config
+# the DRAFT_* variables are for tests
+WIKI = os.environ.get("DRAFT_WIKI", config.DATA)
+REPO = os.environ.get("DRAFT_REPO", config.REPO)
+MANIFEST = os.environ.get("DRAFT_MANIFEST", config.MANIFEST)
+LIVE = os.environ.get("DRAFT_LIVE", os.path.join(HERE, "live-check.mjs"))  # live check of the observation (variant b); the test substitutes a fake
+SEND = os.environ.get("DRAFT_SEND", os.path.join(HERE, "..", "send", "send-mail"))
+DEMO_BASE = config.DEMO_BASE
+TOKENS = os.environ.get("DRAFT_TOKENS", os.path.join(config.STATE, "unsubscribe", "tokens.tsv"))  # token<TAB>email<TAB>slug, never committed; read by the `unsubscribe` service
+MAILID = os.environ.get("DRAFT_MAILID", os.path.join(config.REPO, "mail-templates"))  # HTML templates (*.src.html) and footers
+SENDER = config.SENDER_NAME
+_once, _setup, _monthly = (config.get("pricing", k) for k in ("once", "setup", "monthly"))
+# no configured price = no offer line: a placeholder must never reach a recipient
+OPTIONS = ([f"{_once} one-off, the files are yours"] if _once else []) + ([f"{_setup} to start + {_monthly}/month: hosting, HTTPS, backups, monitoring and one small change per month"] if _setup and _monthly else [])
+OPTIONS_TXT = "".join(f"• {o}{',' if i + 1 < len(OPTIONS) else '.'}\n" for i, o in enumerate(OPTIONS))
 MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"]
 
 def die(msg):
@@ -29,7 +37,7 @@ def unsub(slug, to):
         with open(os.open(TOKENS, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a", encoding="utf-8") as f: f.write(f"{tok}\t{to}\t{slug}\n")
     url = f"{DEMO_BASE}/unsubscribe/{tok}"
     footer = f"\nDon't want to receive these messages? Click: {url}. You can also reply “UNSUBSCRIBE”.\n"
-    env = f'UNSUB_URL="{url}"\nLIST_UNSUBSCRIBE="<mailto:sender@example.com?subject=UNSUBSCRIBE>, <{url}>"\nLIST_UNSUBSCRIBE_POST="List-Unsubscribe=One-Click"\n'
+    env = f'UNSUB_URL="{url}"\nLIST_UNSUBSCRIBE="<mailto:{config.SENDER_EMAIL}?subject=UNSUBSCRIBE>, <{url}>"\nLIST_UNSUBSCRIBE_POST="List-Unsubscribe=One-Click"\n'
     return footer, env, url
 
 args = sys.argv[1:]
@@ -64,8 +72,7 @@ if not name:
     if not m: die("no 'Name in mail:' in the facts and no --name")
     name = m.group(1).strip()
 
-for row in csv.reader(open(f"{REPO}/do-not-contact.csv", encoding="utf-8")):
-    if row and row[0].strip().lower() in (to.lower(), to.split("@")[1].lower()): die(f"{to} is on the do-not-contact list")
+if config.blocked(to, f"{REPO}/do-not-contact.csv"): die(f"{to} is on the do-not-contact list")
 
 if variant == "v4":
     obs = (opt("--observation") or (re.search(r"v4 observation:\s*(.+)", facts) or [None, ""])[1]).strip()
@@ -81,13 +88,13 @@ I am writing about the website {domain}. I opened it and noticed one thing: {obs
 May I send you a short preview of how it could look on a phone? If you don't need it, just reply “no, thank you”.
 
 Kind regards,
-First Last
+{SENDER}
 """
     foot, uenv, _ = unsub(slug, to)
     mailf = f"{WIKI}/businesses/{slug}-mail.txt"
     open(mailf, "w", encoding="utf-8").write(body + foot)
     open(f"{WIKI}/businesses/{slug}-draft.env", "w", encoding="utf-8").write(f'TO="{to}"\nSUBJECT="{subject}"\nSOURCE="{src}"\nVARIANT="v4"\nOBSERVATION="{obs.replace(chr(34), chr(39))}"\n{uenv}')
-    r = subprocess.run([SEND, "--dry-run", "outreach", to, subject, mailf], capture_output=True, text=True)
+    r = subprocess.run([SEND, "--dry-run", slug], capture_output=True, text=True)
     if r.returncode != 0: die("dry-run: " + (r.stdout + r.stderr)[-300:])
     print(f"DRAFT OK\nVariant: v4\nTo: {to}\nAddress source: {src}\nSubject: {subject}\nObservation: {obs}\nDo-not-contact: no entry\nDry-run: OK\nFile: {mailf}")
     sys.exit(0)
@@ -137,19 +144,16 @@ if variant == "a":
     subject = f"New website for {name} – preview ready, no obligation"
     body = f"""Hello,
 
-my name is First Last, I build websites and web applications. I found the address on the public website of {name} ({src}). I have prepared a new version of your website:
+my name is {SENDER}, I build websites and web applications. I found the address on the public website of {name} ({src}). I have prepared a new version of your website:
 
 {url}?src=a
 
 It is a working website: it looks good on a phone, loads fast, has a contact form (a demo one in the preview) and a map with directions. It is also prepared for search engines (structure, titles, descriptions).{photo_sentence}
 
-{cert_txt}Your options:
-• [PRICE] one-off, the files are yours,
-• [PRICE] to start + [PRICE]/month: hosting, HTTPS, backups, monitoring and one small change per month.
-
-The preview is free and without obligation. If you don't get in touch, it will disappear by itself on {expires} and I will not chase you. If you don't need it, just reply “no, thank you”.
+{cert_txt}{"Your options:" + chr(10) + OPTIONS_TXT + chr(10) if OPTIONS else ""}The preview is free and without obligation. If you don't get in touch, it will disappear by itself on {expires} and I will not chase you. If you don't need it, just reply “no, thank you”.
 
 Kind regards,
+{SENDER}
 """
 else:
     subject = f"{short_name()} online visibility – preview"
@@ -158,7 +162,7 @@ else:
               "This way people searching Google for services like yours have a better chance of finding your website and calling or writing straight away. Please have a look, it takes a minute, and you can freely click through the preview.")
     body = f"""Hello,
 
-my name is First Last, I build websites and web applications. I found the address on the public website of {name} ({src}). I have prepared a new version of your website, so that your business is easier to find in search engines:
+my name is {SENDER}, I build websites and web applications. I found the address on the public website of {name} ({src}). I have prepared a new version of your website, so that your business is easier to find in search engines:
 
 {url}?src=b
 
@@ -166,17 +170,16 @@ On the visibility side: a clear structure, page titles and descriptions for sear
 
 {insert}
 
-{cert_txt}If you like the site, I will deploy it on your domain and take care of the rest: you don't have to configure anything. There are two ways of working together:
-• [PRICE] one-off, the files are yours,
-• [PRICE] to start + [PRICE]/month: hosting, HTTPS, backups, monitoring and one small change per month.
+{cert_txt}If you like the site, I will deploy it on your domain and take care of the rest: you don't have to configure anything.{" The options:" + chr(10) + OPTIONS_TXT.rstrip() if OPTIONS else ""}
 
 The preview is free and without obligation. If you don't get in touch, it will disappear by itself on {expires} and I will not chase you. If you don't need it, just reply “no, thank you”.
 
 Kind regards,
+{SENDER}
 """
 def hv(unsub_url, link):
     return {"BUSINESS_NAME": name, "SOURCE": src, "DEMO_URL": link, "EXPIRY_DATE": expires, "UNSUB_URL": unsub_url,
-            "PHOTOS": photo_sentence, "INSERT": insert if variant == "b" else ""}
+            "PHOTOS": photo_sentence, "INSERT": insert if variant == "b" else "", "SENDER_NAME": SENDER, "OPTIONS": " / ".join(OPTIONS)}
 CERT_P = '<p style="font-family:Georgia,\'Times New Roman\',serif;font-size:17px;line-height:26px;color:#101c33;margin:0 0 16px 0;">%s</p>\n            '
 
 def fill(tpl, v, esc=False):
@@ -197,8 +200,8 @@ htm = fill(tpl_html, hv(uurl, link), True)
 for f, t in ((mailf, txt), (htmlf, htm)):
     if "{{" in t: die(f"unsubstituted variable {{{{...}}}} in {f}")
 open(mailf, "w", encoding="utf-8").write(txt); open(htmlf, "w", encoding="utf-8").write(htm)
-open(f"{WIKI}/businesses/{slug}-draft.env", "w", encoding="utf-8").write(f'TO="{to}"\nSUBJECT="{subject}"\nDEMO="{url}"\nEXPIRES="{exp}"\nSOURCE="{src}"\nVARIANT="{variant}"\nHTML_FILE="{htmlf}"\nNO_MAILBOX_FOOTER=1\n{"CERT_OFFER=1" + chr(10) if cert else ""}{uenv}')
-r = subprocess.run([SEND, "--dry-run", "outreach", to, subject, mailf], capture_output=True, text=True)
+open(f"{WIKI}/businesses/{slug}-draft.env", "w", encoding="utf-8").write(f'TO="{to}"\nSUBJECT="{subject}"\nDEMO="{url}"\nEXPIRES="{exp}"\nSOURCE="{src}"\nVARIANT="{variant}"\nHTML_FILE="{htmlf}"\n{"CERT_OFFER=1" + chr(10) if cert else ""}{uenv}')
+r = subprocess.run([SEND, "--dry-run", slug], capture_output=True, text=True)
 if r.returncode != 0: die("dry-run: " + (r.stdout + r.stderr)[-300:])
 mc = [l.strip() for l in facts.splitlines() if "mailcheck" in l.lower()]
 print(f"DRAFT OK\nVariant: {variant}\nTo: {to}\nAddress source: {src}\nSubject: {subject}\nDemo: {url} (expires {exp})\nPhotos from the business's site: {'yes' if photos else 'no'}\nDo-not-contact: no entry\nMailcheck (from facts): {mc[0][:200] if mc else 'no line'}\nDry-run: OK\nFile: {mailf}")
