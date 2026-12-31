@@ -42,7 +42,7 @@ Step 2: check the points from your list (comment on {reviewer}); points done = t
 Step 3: max 2 screenshots. Verdict: APPROVED or max 3 defects. Short report in a comment. Do not modify, publish or send mail."""
 
 PUBLISHER = """First read the verdict in the comment on task {verif}. If it is not APPROVED, call kanban_block with the reason and stop.
-Then publish the {business} v1 demo: `""" + REPO + """/publish/demo publish {slug} """ + REPO + """/{slug}-v1` (add --allow-js when the directory has .js files; the template does). Expected: """ + DEMO_BASE + """/demo/<token>/, noindex, """ + DAYS + """ days. Confirm with curl: 200 and x-robots-tag noindex; a wrong token 404. Before publishing, grep the demo directory for the sender's name (""" + config.SENDER_NAME + """): no hit is allowed except in the footer e-mail address. Write the URL and expiry date into """ + F + """ and """ + DATA + """/status.md, commit in """ + DATA + """. Change nothing else, do not send mail. If publishing or the URL check fails, block this card with the output."""
+Then publish the {business} v1 demo: `""" + REPO + """/publish/demo publish {slug} """ + REPO + """/{slug}-v1` (add --allow-js when the directory has .js files; the template does). Expected: """ + DEMO_BASE + """/demo/<token>/, noindex, """ + DAYS + """ days. Confirm with curl: 200 and x-robots-tag noindex; a wrong token 404. Before publishing, grep the demo directory for the sender's name (""" + config.SENDER_NAME + """): no hit is allowed except in the footer e-mail address. Write the URL and expiry date into """ + F + """ and """ + DATA + """/status.md (keep the first column of its row, ending in `({slug})`, as it is), commit in """ + DATA + """. Change nothing else, do not send mail. If publishing or the URL check fails, block this card with the output."""
 
 DRAFT = """Run `""" + REPO + """/draft/draft {slug}` (no model; it prints DRAFT OK or DRAFT FAIL). On DRAFT OK commit businesses/{slug}-mail.txt and businesses/{slug}-draft.env in """ + DATA + """. On DRAFT FAIL call kanban_block with the tool's full output. In the result give ONLY: DRAFT OK/FAIL, subject, recipient address. Do not send mail, do not change the text."""
 
@@ -98,7 +98,7 @@ def copywriter_brief(a):
          + (f"Opening hours: {a.hours}. " if a.hours else "Opening hours: only if the business publishes them.")
          + " Check the menu and the number of subpages.")
     p.append(z)
-    p.append(f"You write businesses/{a.slug}.md and businesses/{a.slug}-copy.md, add or change the row in status.md and commit in {DATA}.")
+    p.append(f"You write businesses/{a.slug}.md and businesses/{a.slug}-copy.md, add or change the row in status.md and commit in {DATA}. The first column of that row ends with the slug in brackets, the unsubscribe and report tools find the row by it: `| {a.name} ({a.slug}) | draft | {a.url} | - | - |`")
     return "\n".join(p)
 
 

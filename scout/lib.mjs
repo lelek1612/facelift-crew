@@ -379,12 +379,12 @@ export async function checkUrl(input, { browser = null, getBrowser = null, now =
   const html = decodeBody(res);
   const finalHost = hostOf(finalUrl) || host;
   const finalHttps = finalUrl.startsWith('https:');
-  // redirect from http to https
+  // redirect from http to https: false only when http on port 80 really answered without one (the mail repeats it to the owner)
   let redirectToHttps = null;
-  if (explicitHttp) redirectToHttps = finalHttps;
-  else if (finalHttps) {
+  if (explicitHttp && finalHttps) redirectToHttps = true;
+  else if (![url, finalUrl].some((u) => new URL(u).port)) {  // on an odd port there is no http address to check
     try { const p = await followChain(`http://${new URL(finalUrl).host}/`, { headersOnly: true, timeout: 8000 }); redirectToHttps = p.url.startsWith('https:') ? true : (p.res.status < 400 ? false : null); } catch { redirectToHttps = null; }
-  } else redirectToHttps = false;
+  }
 
   // The home page is 1 of max. 4 pages per business; subpages only when there is no e-mail or none on the website domain.
   // When the home page looks like an SPA, all pages (subpages too) are taken from the rendered DOM in Chromium.

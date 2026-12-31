@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """unsubscribe: opting out of mail with one link. Stdlib only. Description: README.md.
 GET /unsubscribe/<token> shows a button and changes nothing; POST (button or RFC 8058 One-Click) unsubscribes."""
-import csv, datetime, io, os, re, sys, threading
+import csv, datetime, html, io, os, re, sys, threading
+from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
 
@@ -24,8 +25,10 @@ LOCK = threading.Lock()
 
 CSS = "body{font:1.1rem/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#222}button{font:inherit;padding:.6rem 1.2rem;cursor:pointer}small{color:#666}"
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>Unsubscribe</title><link rel="stylesheet" href="/unsubscribe/style.css"></head>
-<body><h1>Unsubscribe</h1>%s<p><small>example.com</small></p></body></html>"""
+<meta name="robots" content="noindex,nofollow"><title>Unsubscribe</title><link rel="stylesheet" href="style.css"></head>
+<body><h1>Unsubscribe</h1>%s<p><small>%s</small></p></body></html>"""
+BASE = urlsplit(config.DEMO_BASE)
+FOOTER = html.escape(f"{config.SENDER_NAME} · {BASE.netloc}")
 ASK = '<p>To stop receiving messages, confirm that you want to unsubscribe.</p><form method="post"><button type="submit">Confirm unsubscribe</button></form>'
 DONE = "<p>Done. We will not send any more messages to this address.</p>"
 NOTFOUND = "<p>This link was not found.</p>"
@@ -108,28 +111,32 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def route(self):
+        # with server.domain = https://host/sub the proxy may strip /sub or pass it on
+        return self.path.split("?")[0].removeprefix(BASE.path)
+
     def token(self):
-        m = re.match(r"^/unsubscribe/([^/?#]+)$", self.path.split("?")[0])
+        m = re.match(r"^/unsubscribe/([^/?#]+)$", self.route())
         return m.group(1) if m else None
 
     def do_GET(self):
-        if self.path.split("?")[0] == "/unsubscribe/style.css": return self.send(200, CSS, "text/css; charset=utf-8")
+        if self.route() == "/unsubscribe/style.css": return self.send(200, CSS, "text/css; charset=utf-8")
         t = self.token()
         if t and lookup(t):
-            log(t, "shown"); return self.send(200, PAGE % ASK)
-        log(t or "-", "404"); self.send(404, PAGE % NOTFOUND)
+            log(t, "shown"); return self.send(200, PAGE % (ASK, FOOTER))
+        log(t or "-", "404"); self.send(404, PAGE % (NOTFOUND, FOOTER))
 
     def do_POST(self):
         self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 4096))  # the body (One-Click) does not matter
         t = self.token()
         rec = t and lookup(t)
         if not rec:
-            log(t or "-", "404"); return self.send(404, PAGE % NOTFOUND)
+            log(t or "-", "404"); return self.send(404, PAGE % (NOTFOUND, FOOTER))
         try:
             result, hit = opt_out(*rec)
         except Exception as e:
-            log(t, "error " + type(e).__name__); return self.send(500, PAGE % "<p>Error. Please try again later.</p>")
-        log(t, result + ("" if hit else " no-row-in-status.md")); self.send(200, PAGE % DONE)
+            log(t, "error " + type(e).__name__); return self.send(500, PAGE % ("<p>Error. Please try again later.</p>", FOOTER))
+        log(t, result + ("" if hit else " no-row-in-status.md")); self.send(200, PAGE % (DONE, FOOTER))
 
 
 if __name__ == "__main__":

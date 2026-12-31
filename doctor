@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """doctor [--offline]: lists what is missing for a working stack. Changes nothing.
 Exit codes: 0 everything required is there, 1 something is missing (FAIL lines). WARN lines are optional."""
-import os, re, shutil, subprocess, sys, urllib.request
+import json, os, re, shutil, subprocess, sys, urllib.request
 
 REPO = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, os.path.join(REPO, "lib"))
@@ -91,7 +91,16 @@ for role in config.PROFILE_NAMES:
 check(os.path.isdir(os.path.join(root, "kanban", "boards", config.BOARD)), f"kanban board {config.BOARD}", "run ./install")
 if hermes:
     rc, text = out(["hermes", "gateway", "status"])
-    check(re.search(r"gateway is (running|active)|✓.*running|active \(running\)", text, re.I), "gateway running (dispatches the cards)", "run: hermes gateway install && hermes gateway start (if nothing starts, e.g. in a container: keep `hermes gateway run` running)")
+    fix = "run: hermes gateway install && hermes gateway start (no service manager, e.g. in a container: keep `hermes gateway run --replace` running)"
+    if check(re.search(r"gateway is (running|active)|✓.*running|active \(running\)", text, re.I), "gateway running (dispatches the cards)", fix):
+        # `status` also says running for the on-demand gateway a chat starts; only its argv tells them apart
+        try:
+            with open(os.path.join(root, "gateway.pid"), encoding="utf-8") as f:
+                argv = set(json.load(f)["argv"])
+        except (OSError, ValueError, KeyError, TypeError):
+            argv = set()
+        check(not argv & {"--idle-exit", "--sessions-only"}, "gateway is permanent (cron, stays up)",
+              "the running one is temporary (started on demand by a chat: exits when idle or runs no cron); " + fix)
 
 if config.get("server", "domain") and "--offline" not in sys.argv:
     check(fetch(f"{config.DEMO_BASE}/unsubscribe/style.css") == 200, "unsubscribe service reachable through the web server",

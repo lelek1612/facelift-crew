@@ -11,5 +11,5 @@ try {
     : i.h_scroll === true && i.scrollWidth - 390 >= scrollMin ? 'on a phone you have to scroll it sideways' : null;
   const problem = !i.alive ? null : i.tls_error === 'ERR_TLS_CERT_ALTNAME_INVALID' ? 'cert_domain' : i.tls_error === 'CERT_HAS_EXPIRED' ? 'cert_expired'
     : !i.tls_error && i.redirect_to_https === false ? 'no_redirect' : null;
-  console.log(JSON.stringify({ observation: obs, https_problem: problem, host: new URL(process.argv[2]).hostname, scrollWidth: i.scrollWidth, redirect_to_https: i.redirect_to_https, tls_error: i.tls_error ?? null }));
+  console.log(JSON.stringify({ observation: obs, https_problem: problem, host: i.final_url ? new URL(i.final_url).host : null, scrollWidth: i.scrollWidth, redirect_to_https: i.redirect_to_https, tls_error: i.tls_error ?? null }));
 } finally { await browser.close(); }

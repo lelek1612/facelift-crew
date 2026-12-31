@@ -151,7 +151,7 @@ CERT_REASON = {"cert_domain": "the certificate is issued for a different domain"
 def cert_offer(live):
     """Paragraph offering an https fix (no amount) or "": the reason follows from the live verification result."""
     p, h = live.get("https_problem"), live.get("host")
-    if not h or not re.fullmatch(r"[\w.-]+", h): return ""
+    if not h or not re.fullmatch(r"[\w.-]+(:\d+)?", h): return ""
     if p in CERT_REASON:
         return f"By the way: when visiting https://{h}/ browsers show a warning about an insecure connection ({CERT_REASON[p]}), so some people may not get to the site. If you are not interested in a new website, I can fix just this (certificate and redirect to https) for a small fee, once we agree on access to the hosting."
     if p == "no_redirect":

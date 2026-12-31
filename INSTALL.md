@@ -43,7 +43,7 @@ The agents use a subscription that is already logged in to Hermes: Claude (OAuth
 5. Web server (the user's consent is needed before touching a running server):
    `DEMO_DOMAIN=<domain> DEMO_WEBROOT=$PWD/data/public caddy run --config deploy/Caddyfile` (or copy the rules into their server: `/demo/<24 hex>/` static with `X-Robots-Tag: noindex`, no listing; `/unsubscribe/*` to `127.0.0.1:8089`). The web server user must be able to read `data/public`.
 6. Unsubscribe service: `deploy/unsubscribe.service`.
-7. Gateway (it dispatches the cards): `hermes gateway install && hermes gateway start`. If `hermes gateway status` still says it is not running (typical in a container), keep `hermes gateway run` running instead.
+7. Permanent gateway (it dispatches the cards and runs cron): `hermes gateway install && hermes gateway start`. Without a service manager (typical in a container), keep `hermes gateway run --replace` running instead (its own terminal or the container's process manager). `hermes gateway status` saying "running" is not enough: a chat starts a temporary gateway (`--idle-exit`, `--sessions-only`: it exits when idle or runs no cron), and `./doctor` reports that as `FAIL`. If Hermes does not let you (re)start the gateway, ask the user to run the command.
 8. Daily: `publish/demo expire --run` (cron).
 9. `./doctor` until it exits 0. Show the user every remaining `FAIL` and `WARN`.
 
